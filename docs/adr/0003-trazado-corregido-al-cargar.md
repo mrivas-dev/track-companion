@@ -4,4 +4,4 @@ El trazo marcado a mano tiene curvas más cerradas que el medio ancho de la pist
 
 ## Consequences
 
-El trazado depende del archivo y también del código de corrección. Cambiar ese código cambia la geometría aunque el archivo no cambie. Cualquier otro consumidor del trazado (por ejemplo, el servidor al validar vueltas) tiene que usar exactamente el mismo algoritmo.
+El trazado depende del archivo y también del código de corrección. Cambiar ese código cambia la geometría aunque el archivo no cambie. Cualquier otro consumidor del trazado (por ejemplo, el servidor al validar vueltas) tiene que usar exactamente el mismo algoritmo. Por eso la corrección vive en un único módulo TypeScript puro y determinista, sin dependencias del motor 3D, que importan el juego y el servidor, con tests que fijan que el mismo trazo produce el mismo trazado. Cómo se versiona el resultado está en ADR 0005.

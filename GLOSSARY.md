@@ -48,6 +48,14 @@ _Avoid_: Track day (en código y datos), fecha, sesión
 Una vuelta completa de un piloto a una pista, cronometrada de meta a meta, con sus tiempos de sector y su telemetría.
 _Avoid_: Intento, lap (en textos de producto)
 
+**Salida de pista**:
+Momento en que la moto queda fuera del trazado.
+_Avoid_: Off-track, despiste
+
+**Vuelta limpia**:
+Vuelta sin ninguna salida de pista. Una vuelta con al menos una salida de pista es una **vuelta no limpia**: sigue siendo una vuelta, pero compite en desventaja.
+_Avoid_: Vuelta inválida (para una vuelta con salidas de pista; "rechazada" es solo la que no pasa la validación del servidor)
+
 **Mejor vuelta personal**:
 La vuelta más rápida de un piloto en una pista.
 _Avoid_: Récord, PB
