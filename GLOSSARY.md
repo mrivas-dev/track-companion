@@ -18,6 +18,26 @@ _Avoid_: Usar "inscripto" para cualquier persona que juega
 Un circuito físico (por ejemplo, el kartódromo) con su trazado. Es la unidad de competencia.
 _Avoid_: Circuito, track
 
+**Trazo**:
+Los puntos de la línea central de una pista tal como se marcaron a mano. Es el dato de origen, no la geometría que se juega.
+_Avoid_: Centerline, trazado (para los puntos crudos)
+
+**Trazado**:
+La geometría jugable de una pista: la línea central ya corregida a partir del trazo, más el ancho. Es sobre lo que se corre y se cronometra.
+_Avoid_: Trazo (para la geometría corregida), layout
+
+**Versión de trazado**:
+Identifica un trazado concreto de una pista. Solo son comparables las vueltas hechas sobre la misma versión de trazado.
+_Avoid_: Revisión, versión de pista
+
+**Sentido de marcha**:
+La dirección en que se recorre la pista. Es el orden de los puntos del trazo.
+_Avoid_: Dirección, sentido de giro
+
+**Línea óptima**:
+La línea de referencia que se muestra sobre el trazado para enseñar por dónde ir.
+_Avoid_: Trazado óptimo, racing line
+
 **Evento**:
 Un track day: una fecha concreta en una pista, a la que los pilotos se inscriben.
 _Avoid_: Track day (en código y datos), fecha, sesión
@@ -33,7 +53,7 @@ La vuelta más rápida de un piloto en una pista.
 _Avoid_: Récord, PB
 
 **Ranking**:
-La clasificación de una pista: la mejor vuelta personal de cada piloto, de la más rápida a la más lenta. Acumula todos los eventos de esa pista.
+La clasificación de una pista: la mejor vuelta personal de cada piloto sobre la versión de trazado vigente, de la más rápida a la más lenta. Acumula todos los eventos de esa pista.
 _Avoid_: Leaderboard, tabla
 
 **Vuelta destacada**:
