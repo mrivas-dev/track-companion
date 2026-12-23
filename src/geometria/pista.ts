@@ -39,7 +39,10 @@ export function validarArchivoPista(datos: unknown): Pista {
   if (typeof ancho !== "number") {
     throw new ErrorPista("formato", 'El archivo de pista no trae un ancho numérico en "ancho_m".');
   }
-  if (typeof meta !== "number") {
+  // La meta es opcional: si el archivo no la trae, se asume el origen del trazo
+  // (asunción del spec 001). Si viene, tiene que ser un número válido.
+  const meta_m = meta === undefined ? 0 : meta;
+  if (typeof meta_m !== "number") {
     throw new ErrorPista("formato", 'El archivo de pista no trae una meta numérica en "meta_m".');
   }
 
@@ -67,10 +70,10 @@ export function validarArchivoPista(datos: unknown): Pista {
     );
   }
 
-  if (!Number.isFinite(meta) || meta < 0) {
+  if (!Number.isFinite(meta_m) || meta_m < 0) {
     throw new ErrorPista(
       "meta-invalida",
-      `La meta tiene que ser una distancia en metros mayor o igual a 0; llegó ${String(meta)}.`,
+      `La meta tiene que ser una distancia en metros mayor o igual a 0; llegó ${String(meta_m)}.`,
     );
   }
 
@@ -81,7 +84,7 @@ export function validarArchivoPista(datos: unknown): Pista {
     nombre: typeof nombre === "string" ? nombre : "",
     ancho_m: ancho,
     trazo: sinPuntoDeCierre(trazo),
-    meta_m: meta,
+    meta_m,
     linea_optima: lineaOptima,
     activa: datos.activa !== false,
   };

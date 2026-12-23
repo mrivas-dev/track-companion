@@ -58,7 +58,6 @@ describe("validarArchivoPista: formato", () => {
   it.each([
     ["centerline", (archivo: Record<string, unknown>) => delete archivo.centerline],
     ["ancho_m", (archivo: Record<string, unknown>) => delete archivo.ancho_m],
-    ["meta_m", (archivo: Record<string, unknown>) => delete archivo.meta_m],
   ])("lanza ErrorPista formato si falta %s", (_campo, borrar) => {
     const archivo = archivoValido();
     borrar(archivo);
@@ -66,6 +65,23 @@ describe("validarArchivoPista: formato", () => {
     expect(() => validarArchivoPista(archivo)).toThrowError(
       expect.objectContaining({ name: "ErrorPista", codigo: "formato" }),
     );
+  });
+
+  it("sin meta_m en el archivo, asume el origen del trazo (asunción del spec)", () => {
+    // El spec asume: "Si un archivo no la trae, se asume el origen del trazo."
+    const archivo = archivoValido();
+    delete archivo.meta_m;
+
+    expect(validarArchivoPista(archivo).meta_m).toBe(0);
+  });
+
+  it("sin meta_m, el trazado pone la meta en el origen del trazo", () => {
+    const archivo = archivoValido();
+    delete archivo.meta_m;
+    const trazado = construirTrazado(archivo as unknown as ArchivoPista);
+
+    expect(trazado.meta.s_m).toBe(0);
+    expect(trazado.meta.punto).toEqual(trazado.eje[0]);
   });
 
   it.each([
