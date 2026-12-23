@@ -29,8 +29,8 @@ const COLORES_SECTORES = [
 ] as const;
 /** Rojo de la meta (`COLORES.meta`). */
 const COLOR_META = [215, 38, 61] as const;
-/** Asfalto (`COLORES.asfalto`). */
-const COLOR_ASFALTO = [47, 58, 70] as const;
+/** Contorno de la banda del trazado (`COLORES.bordeAsfalto`): lo que deja ver el ancho real. */
+const COLOR_CONTORNO_ASFALTO = [27, 36, 48] as const;
 /** Margen del dibujo, en píxeles: el `MARGEN_PX` de `src/plano/main.ts`. */
 const MARGEN_PX = 28;
 
@@ -239,6 +239,12 @@ test.describe("plano de la pista", () => {
     expect(anchoDibujado).toBeGreaterThan(MODELO.ancho_m * 0.8);
     expect(anchoDibujado).toBeLessThan(MODELO.ancho_m * 1.2);
 
+    // El asfalto tiene que estar pintado de verdad: los tres sectores lo cubren
+    // a todo el ancho, así que lo que deja ver la banda es su contorno oscuro.
+    // Sin ese contorno el ancho real no se lee en el plano.
+    const contorno = await contarPixelesDelColor(lienzo, COLOR_CONTORNO_ASFALTO);
+    expect(contorno).toBeGreaterThan(1000);
+
     // La banda del ancho real: el ancho del archivo se muestra como dato.
     await expect(page.getByText("Asfalto (trazado)")).toBeVisible();
   });
@@ -390,8 +396,27 @@ test.describe("plano de la pista", () => {
     await expect(page.locator("#sentido-marcha")).toContainText(esperado);
   });
 
+  test("8. con el trazo invertido, la página dice Antihorario", async ({ page }) => {
+    // La pista real es horaria, así que un "Horario" hardcodeado pasa el test 6.
+    // Invertir el orden de los puntos invierte el sentido de marcha (FR-009): es
+    // la única forma de que la aserción distinga leer el eje de adivinar.
+    const invertido = [...(ARCHIVO.centerline as Punto[])].reverse();
+    await page.route("**/data/pista-1.json", async (ruta) => {
+      await ruta.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...ARCHIVO, centerline: invertido }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.locator("body")).toHaveAttribute("data-estado", "listo");
+    await expect(page.locator("#sentido-marcha")).toHaveText("Antihorario, visto desde arriba");
+    // Y la versión es otra: es otro trazo.
+    await expect(page.locator("#version-trazado")).toHaveText(construirTrazado({ ...ARCHIVO, centerline: invertido }).version);
+  });
+
   test("7. un trazo de 5 puntos no ofrece trazado jugable y avisa", async ({ page }) => {
-    // El caso borde del spec: menos puntos de los que necesita un circuito.
     await page.route("**/data/pista-1.json", async (ruta) => {
       await ruta.fulfill({
         status: 200,
@@ -407,13 +432,11 @@ test.describe("plano de la pista", () => {
     await expect(aviso).toBeVisible();
     await expect(aviso).toContainText(/5 puntos/);
     await expect(aviso).toContainText(/al menos 8/);
-    // Y no hay plano dibujado: ni versión, ni sectores, ni píxeles de asfalto.
+    // Y no hay plano dibujado: ni versión, ni sectores, ni banda de asfalto.
     await expect(page.locator("#version-trazado")).toHaveText("—");
     await expect(page.locator(".sector-largo")).toHaveCount(0);
-    const asfalto = await contarPixelesDelColor(
-      page.getByRole("img", { name: /plano cenital del trazado/i }),
-      COLOR_ASFALTO,
-    );
-    expect(asfalto).toBe(0);
+    const lienzo = page.getByRole("img", { name: /plano cenital del trazado/i });
+    expect(await contarPixelesDelColor(lienzo, COLOR_CONTORNO_ASFALTO)).toBe(0);
+    expect(await contarPixelesDelColor(lienzo, COLORES_SECTORES[0])).toBe(0);
   });
 });
