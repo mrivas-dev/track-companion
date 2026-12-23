@@ -1,0 +1,543 @@
+/// <reference types="node" />
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  ErrorPista,
+  PARAMETROS_POR_DEFECTO,
+  construirTrazado,
+  validarArchivoPista,
+} from "../../src/geometria/index.js";
+import type { ArchivoPista } from "../../src/geometria/index.js";
+
+/** Archivo mínimo válido: 8 puntos en un cuadrado, sin punto de cierre repetido. */
+function archivoValido(): Record<string, unknown> {
+  return {
+    id: "prueba",
+    nombre: "Pista de prueba",
+    longitud_m: 400,
+    ancho_m: 12,
+    centerline: [
+      [0, 0],
+      [50, 0],
+      [100, 0],
+      [100, 50],
+      [100, 100],
+      [50, 100],
+      [0, 100],
+      [0, 50],
+    ],
+    meta_m: 100,
+  };
+}
+
+describe("validarArchivoPista: formato", () => {
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["un número", 42],
+    ["un texto", "pista"],
+    ["un arreglo", []],
+  ])("lanza ErrorPista formato si lo que llegó es %s", (_caso, datos) => {
+    expect(() => validarArchivoPista(datos)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "formato" }),
+    );
+  });
+
+  it("el error es una instancia de ErrorPista con mensaje en español", () => {
+    try {
+      validarArchivoPista(null);
+      expect.unreachable("tendría que haber lanzado");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ErrorPista);
+      expect((error as Error).message).toMatch(/archivo de pista/i);
+    }
+  });
+
+  it.each([
+    ["centerline", (archivo: Record<string, unknown>) => delete archivo.centerline],
+    ["ancho_m", (archivo: Record<string, unknown>) => delete archivo.ancho_m],
+    ["meta_m", (archivo: Record<string, unknown>) => delete archivo.meta_m],
+  ])("lanza ErrorPista formato si falta %s", (_campo, borrar) => {
+    const archivo = archivoValido();
+    borrar(archivo);
+
+    expect(() => validarArchivoPista(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "formato" }),
+    );
+  });
+
+  it.each([
+    ["ancho_m como texto", "ancho_m", "12"],
+    ["meta_m como texto", "meta_m", "100"],
+    ["centerline como texto", "centerline", "no soy una lista"],
+    ["centerline como objeto", "centerline", { 0: [0, 0] }],
+  ])("lanza ErrorPista formato con %s", (_caso, campo, valor) => {
+    const archivo = { ...archivoValido(), [campo]: valor };
+
+    expect(() => validarArchivoPista(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "formato" }),
+    );
+  });
+});
+
+describe("validarArchivoPista: pocos puntos", () => {
+  it.each([
+    ["un trazo vacío", 0],
+    ["un trazo de 7 puntos", 7],
+  ])("lanza ErrorPista pocos-puntos con %s", (_caso, cantidad) => {
+    const archivo = { ...archivoValido(), centerline: puntosDe(archivoValido(), cantidad) };
+
+    expect(() => validarArchivoPista(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "pocos-puntos" }),
+    );
+  });
+
+  it("acepta un trazo con exactamente PUNTOS_MINIMOS puntos", () => {
+    const archivo = { ...archivoValido(), centerline: puntosDe(archivoValido(), 8) };
+
+    expect(validarArchivoPista(archivo).trazo).toHaveLength(8);
+  });
+
+  it.each([
+    ["un punto que es un número", 5],
+    ["un punto que es un texto", "0,0"],
+    ["un punto nulo", null],
+    ["un punto con un solo número", [3]],
+    ["un punto con tres números", [3, 4, 5]],
+    ["un punto con NaN", [Number.NaN, 0]],
+    ["un punto con infinito", [0, Number.POSITIVE_INFINITY]],
+    ["un punto con un texto adentro", [0, "4"]],
+  ])("lanza ErrorPista pocos-puntos si %s", (_caso, puntoMalo) => {
+    const archivo = archivoValido();
+    const centerline = [...(archivo.centerline as unknown[]), puntoMalo];
+
+    expect(() => validarArchivoPista({ ...archivo, centerline })).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "pocos-puntos" }),
+    );
+  });
+});
+
+/** Los primeros `cantidad` puntos de un cuadrado de 8 puntos, recortados a esa cantidad. */
+function puntosDe(archivo: Record<string, unknown>, cantidad: number): unknown[] {
+  return (archivo.centerline as unknown[]).slice(0, cantidad);
+}
+
+describe("validarArchivoPista: ancho", () => {
+  it.each([
+    ["cero", 0],
+    ["negativo", -12],
+    ["no finito", Number.NaN],
+    ["infinito", Number.POSITIVE_INFINITY],
+  ])("lanza ErrorPista ancho-invalido con un ancho %s", (_caso, ancho) => {
+    const archivo = { ...archivoValido(), ancho_m: ancho };
+
+    expect(() => validarArchivoPista(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "ancho-invalido" }),
+    );
+  });
+
+  it("dice en el mensaje que el ancho tiene que ser mayor que cero", () => {
+    try {
+      validarArchivoPista({ ...archivoValido(), ancho_m: 0 });
+      expect.unreachable("tendría que haber lanzado");
+    } catch (error) {
+      expect((error as Error).message).toMatch(/ancho/i);
+    }
+  });
+});
+
+describe("validarArchivoPista: meta", () => {
+  it.each([
+    ["negativa", -1],
+    ["no finita", Number.NaN],
+    ["infinito", Number.POSITIVE_INFINITY],
+    ["menos infinito", Number.NEGATIVE_INFINITY],
+  ])("lanza ErrorPista meta-invalida con una meta %s", (_caso, meta) => {
+    const archivo = { ...archivoValido(), meta_m: meta };
+
+    expect(() => validarArchivoPista(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "meta-invalida" }),
+    );
+  });
+
+  it("acepta la meta en 0 y una meta mayor que la vuelta, que se normaliza después", () => {
+    expect(validarArchivoPista({ ...archivoValido(), meta_m: 0 }).meta_m).toBe(0);
+    expect(validarArchivoPista({ ...archivoValido(), meta_m: 5000 }).meta_m).toBe(5000);
+  });
+});
+
+describe("validarArchivoPista: normalización", () => {
+  it("devuelve id, nombre, ancho, meta y el trazo crudo tal cual", () => {
+    const archivo = archivoValido();
+    const pista = validarArchivoPista(archivo);
+
+    expect(pista.id).toBe("prueba");
+    expect(pista.nombre).toBe("Pista de prueba");
+    expect(pista.ancho_m).toBe(12);
+    expect(pista.meta_m).toBe(100);
+    expect(pista.trazo).toEqual(archivo.centerline);
+  });
+
+  it("saca el punto de cierre repetido: el trazo no repite el primero al final", () => {
+    const archivo = archivoValido();
+    const centerline = [...(archivo.centerline as unknown[]), [0, 0]];
+    const pista = validarArchivoPista({ ...archivo, centerline });
+
+    expect(pista.trazo).toHaveLength(8);
+    expect(pista.trazo[pista.trazo.length - 1]).toEqual([0, 50]);
+  });
+
+  it("no toca un trazo que no repite el punto de cierre", () => {
+    const pista = validarArchivoPista(archivoValido());
+
+    expect(pista.trazo).toHaveLength(8);
+  });
+
+  it("usa linea_optima: null cuando el archivo no la trae", () => {
+    expect(validarArchivoPista(archivoValido()).linea_optima).toBeNull();
+  });
+
+  it("conserva la línea óptima del archivo tal cual, sin corregirla", () => {
+    const linea_optima = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ];
+    const pista = validarArchivoPista({ ...archivoValido(), linea_optima });
+
+    expect(pista.linea_optima).toEqual(linea_optima);
+  });
+
+  it.each([
+    ["no es una lista", "por acá paso"],
+    ["trae un punto inválido", [[0, 0], [1]]],
+    ["trae un punto no finito", [[0, 0], [Number.NaN, 1]]],
+  ])("lanza ErrorPista formato si la línea óptima %s", (_caso, linea_optima) => {
+    expect(() => validarArchivoPista({ ...archivoValido(), linea_optima })).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "formato" }),
+    );
+  });
+
+  it("activa es true salvo que el archivo diga explícitamente que no", () => {
+    expect(validarArchivoPista(archivoValido()).activa).toBe(true);
+    expect(validarArchivoPista({ ...archivoValido(), activa: true }).activa).toBe(true);
+    expect(validarArchivoPista({ ...archivoValido(), activa: false }).activa).toBe(false);
+  });
+
+  it("no deja pasar una versión escrita a mano en el archivo (FR-008)", () => {
+    const pista = validarArchivoPista({ ...archivoValido(), version_trazado: "v1-3f2a9c41" });
+
+    expect(pista).not.toHaveProperty("version_trazado");
+    expect(pista).not.toHaveProperty("version");
+  });
+
+  it("el id y el nombre son opcionales en los datos y caen a texto vacío", () => {
+    const archivo = archivoValido();
+    delete archivo.id;
+    delete archivo.nombre;
+    const pista = validarArchivoPista(archivo);
+
+    expect(pista.id).toBe("");
+    expect(pista.nombre).toBe("");
+  });
+});
+
+describe("construirTrazado: el trazado completo de data/pista-1.json", () => {
+  const archivo = leerArchivoPista();
+  const trazado = construirTrazado(archivo);
+
+  it("devuelve todas las piezas del trazado, ninguna vacía", () => {
+    expect(trazado.pistaId).toBe("kartodromo-1");
+    expect(trazado.ancho_m).toBe(12);
+    expect(trazado.eje.length).toBeGreaterThan(100);
+    expect(trazado.s).toHaveLength(trazado.eje.length);
+    expect(trazado.bordes.izquierdo).toHaveLength(trazado.eje.length);
+    expect(trazado.bordes.derecho).toHaveLength(trazado.eje.length);
+    expect(trazado.sectores).toHaveLength(3);
+    expect(trazado.lineaOptima).toEqual(trazado.eje);
+    expect(trazado.diagnostico).toBeDefined();
+    expect(trazado.parametros).toEqual(PARAMETROS_POR_DEFECTO);
+  });
+
+  it("mide una vuelta de ~1119 m, la del eje corregido y no los 1110 m de referencia del archivo", () => {
+    expect(trazado.longitud_m).toBeGreaterThan(1119 * 0.99);
+    expect(trazado.longitud_m).toBeLessThan(1119 * 1.01);
+  });
+
+  it("pone la meta a mitad de la recta principal, a 100 m del origen del trazado", () => {
+    expect(trazado.meta.s_m).toBe(100);
+
+    // La recta principal del trazo va del punto 4 al 5 (105,92 m). La meta tiene
+    // que caer sobre su mitad, no sobre una curva.
+    const desde: readonly [number, number] = [44.7, 98.4];
+    const hasta: readonly [number, number] = [117.0, 21.0];
+    const dx = hasta[0] - desde[0];
+    const dz = hasta[1] - desde[1];
+    const largo = Math.hypot(dx, dz);
+    const px = trazado.meta.punto[0] - desde[0];
+    const pz = trazado.meta.punto[1] - desde[1];
+    const aLoLargo = (px * dx + pz * dz) / largo;
+    const perpendicular = Math.abs(px * dz - pz * dx) / largo;
+
+    expect(aLoLargo / largo).toBeGreaterThan(0.45);
+    expect(aLoLargo / largo).toBeLessThan(0.55);
+    expect(perpendicular).toBeLessThan(1);
+  });
+
+  it("divide la vuelta en tres sectores de igual largo que arrancan en la meta", () => {
+    const [primero, segundo, tercero] = trazado.sectores;
+
+    if (!primero || !segundo || !tercero) throw new Error("faltan sectores");
+
+    expect(primero.inicio_m).toBe(trazado.meta.s_m);
+    expect(segundo.inicio_m).toBeCloseTo(primero.fin_m, 9);
+    expect(tercero.inicio_m).toBeCloseTo(segundo.fin_m, 9);
+    expect(tercero.fin_m).toBe(trazado.meta.s_m);
+    for (const sector of trazado.sectores) {
+      expect(sector.largo_m).toBeCloseTo(trazado.longitud_m / 3, 9);
+    }
+  });
+
+  it("trae la versión calculada con los parámetros por defecto", () => {
+    expect(trazado.version).toBe("v1-38d6c840");
+  });
+
+  it("no marca el trazado de la pista 1 como plegado", () => {
+    expect(trazado.diagnostico.plegado).toBe(false);
+    expect(trazado.diagnostico.radioMinimo_m).toBeGreaterThanOrEqual(10);
+  });
+
+  it("el eje cierra sin repetir el primer punto y el último tramo vuelve al principio", () => {
+    const eje = trazado.eje;
+
+    expect(eje[0]).not.toEqual(eje[eje.length - 1]);
+    expect(trazado.s[0]).toBe(0);
+    for (let i = 1; i < trazado.s.length; i++) {
+      expect(trazado.s[i] as number).toBeGreaterThan(trazado.s[i - 1] as number);
+    }
+    expect(trazado.longitud_m).toBeGreaterThan(trazado.s[trazado.s.length - 1] as number);
+  });
+});
+
+/** El archivo de pista de prueba, tal cual sale de `JSON.parse`. */
+function leerArchivoPista(): ArchivoPista {
+  return JSON.parse(readFileSync(join(DIRECTORIO_DATOS, "pista-1.json"), "utf8")) as ArchivoPista;
+}
+
+const DIRECTORIO_DATOS = join(dirname(fileURLToPath(import.meta.url)), "../../data");
+
+describe("construirTrazado: determinismo (SC-001)", () => {
+  it("dos cargas del mismo archivo dan eje, s, meta, cortes de sector y versión idénticos", () => {
+    const primera = construirTrazado(leerArchivoPista());
+    const segunda = construirTrazado(leerArchivoPista());
+
+    // Igualdad estricta, no `toBeCloseTo`: dos cargas tienen que dar los mismos bits.
+    expect(segunda.eje.length).toBe(primera.eje.length);
+    for (let i = 0; i < primera.eje.length; i++) {
+      expect((segunda.eje[i] as readonly [number, number])[0]).toBe(
+        (primera.eje[i] as readonly [number, number])[0],
+      );
+      expect((segunda.eje[i] as readonly [number, number])[1]).toBe(
+        (primera.eje[i] as readonly [number, number])[1],
+      );
+    }
+    expect(segunda.s).toEqual(primera.s);
+    expect(segunda.longitud_m).toBe(primera.longitud_m);
+    expect(segunda.meta).toEqual(primera.meta);
+    expect(segunda.sectores).toEqual(primera.sectores);
+    expect(segunda.bordes).toEqual(primera.bordes);
+    expect(segunda.version).toBe(primera.version);
+  });
+
+  it("el trazado serializado es idéntico entre dos cargas", () => {
+    expect(JSON.stringify(construirTrazado(leerArchivoPista()))).toBe(
+      JSON.stringify(construirTrazado(leerArchivoPista())),
+    );
+  });
+
+  it("no comparte los parámetros por defecto: tocar los de un trazado no afecta a la próxima carga", () => {
+    const primero = construirTrazado(leerArchivoPista());
+    expect(primero.parametros).not.toBe(PARAMETROS_POR_DEFECTO);
+
+    (primero.parametros as { pasoRemuestreo_m: number }).pasoRemuestreo_m = 99;
+
+    expect(PARAMETROS_POR_DEFECTO.pasoRemuestreo_m).toBe(2);
+    expect(construirTrazado(leerArchivoPista()).parametros).toEqual(PARAMETROS_POR_DEFECTO);
+  });
+});
+
+describe("construirTrazado: línea óptima (FR-010, RF-32)", () => {
+  const archivo = leerArchivoPista();
+
+  it("sin linea_optima en el archivo, la línea óptima es el eje del trazado", () => {
+    const { linea_optima: _ignorada, ...sinLinea } = archivo;
+    const trazado = construirTrazado(sinLinea);
+
+    expect(trazado.lineaOptima).toEqual(trazado.eje);
+    expect(trazado.lineaOptima).toBe(trazado.eje);
+  });
+
+  it("con linea_optima en el archivo, la usa tal cual, sin corregirla", () => {
+    const linea_optima = [
+      [10, 20],
+      [110, 20],
+      [110, 120],
+      [10, 120],
+    ] as const;
+    const trazado = construirTrazado({ ...archivo, linea_optima });
+
+    expect(trazado.lineaOptima).toEqual(linea_optima);
+    expect(trazado.lineaOptima).not.toEqual(trazado.eje);
+    // La geometría jugable no cambia por traer línea óptima: no se cronometra contra ella.
+    expect(trazado.eje).toEqual(construirTrazado(archivo).eje);
+    expect(trazado.version).toBe(construirTrazado(archivo).version);
+  });
+});
+
+describe("construirTrazado: la versión no se escribe a mano (FR-008)", () => {
+  it("ignora un version_trazado escrito en el archivo y sigue calculando la versión", () => {
+    const archivo = leerArchivoPista();
+    const conVersionEscrita = { ...archivo, version_trazado: "v1-3f2a9c41" } as ArchivoPista & {
+      version_trazado: string;
+    };
+
+    expect(construirTrazado(conVersionEscrita).version).toBe(construirTrazado(archivo).version);
+    expect(construirTrazado(conVersionEscrita).version).toBe("v1-38d6c840");
+  });
+});
+
+describe("construirTrazado: dos pistas distintas (FR-011)", () => {
+  const otra: ArchivoPista = {
+    id: "otra-pista",
+    nombre: "Otra pista",
+    longitud_m: 400,
+    ancho_m: 12,
+    centerline: [
+      [0, 0],
+      [50, 0],
+      [100, 0],
+      [100, 50],
+      [100, 100],
+      [50, 100],
+      [0, 100],
+      [0, 50],
+    ],
+    meta_m: 100,
+  };
+
+  it("dan versiones distintas y trazados independientes", () => {
+    const primera = construirTrazado(leerArchivoPista());
+    const segunda = construirTrazado(otra);
+
+    expect(segunda.version).not.toBe(primera.version);
+    expect(segunda.pistaId).toBe("otra-pista");
+    expect(segunda.longitud_m).not.toBeCloseTo(primera.longitud_m, 0);
+    expect(segunda.eje).not.toEqual(primera.eje);
+    expect(segunda.meta.s_m).toBe(100);
+  });
+
+  it("cargar la segunda pista no cambia el resultado de la primera", () => {
+    const antes = construirTrazado(leerArchivoPista());
+    construirTrazado(otra);
+    const despues = construirTrazado(leerArchivoPista());
+
+    expect(despues.version).toBe(antes.version);
+    expect(despues.eje).toEqual(antes.eje);
+  });
+});
+
+describe("construirTrazado: trazado plegado", () => {
+  it("lanza ErrorPista trazado-plegado si el trazado sigue plegado después de corregir", () => {
+    // Círculo de 4 m de radio con 12 m de ancho y radio mínimo desactivado: el
+    // borde interno se cruza sobre sí mismo por más que se suavice el eje.
+    const cerrado: ArchivoPista = {
+      id: "cerrado",
+      nombre: "Círculo cerrado",
+      longitud_m: 25,
+      ancho_m: 12,
+      centerline: Array.from({ length: 24 }, (_, i) => {
+        const angulo = (2 * Math.PI * i) / 24;
+        return [4 * Math.cos(angulo), 4 * Math.sin(angulo)] as const;
+      }),
+      meta_m: 0,
+    };
+    const sinRadioMinimo = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 1 };
+
+    expect(() => construirTrazado(cerrado, sinRadioMinimo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "trazado-plegado" }),
+    );
+  });
+
+  it("no lanza con la pista 1, que queda sana después de corregir", () => {
+    expect(() => construirTrazado(leerArchivoPista())).not.toThrow();
+  });
+});
+
+describe("construirTrazado: parámetros explícitos", () => {
+  it("usa los parámetros por defecto si no se le pasan y los respeta si se le pasan", () => {
+    const archivo = leerArchivoPista();
+    const porDefecto = construirTrazado(archivo);
+    const explicito = construirTrazado(archivo, PARAMETROS_POR_DEFECTO);
+
+    expect(porDefecto.parametros).toEqual(PARAMETROS_POR_DEFECTO);
+    expect(explicito.version).toBe(porDefecto.version);
+
+    const otroPaso = construirTrazado(archivo, { ...PARAMETROS_POR_DEFECTO, pasoRemuestreo_m: 3 });
+
+    expect(otroPaso.parametros.pasoRemuestreo_m).toBe(3);
+    expect(otroPaso.version).not.toBe(porDefecto.version);
+    expect(otroPaso.eje.length).not.toBe(porDefecto.eje.length);
+  });
+});
+
+describe("el módulo de geometría corre en Node y en el navegador", () => {
+  const DIRECTORIO_GEOMETRIA = join(DIRECTORIO_DATOS, "../src/geometria");
+
+  const fuentes = (readdirSync(DIRECTORIO_GEOMETRIA) as string[])
+    .filter((archivo: string) => archivo.endsWith(".ts"))
+    .map((archivo: string) => ({
+      archivo,
+      // Sin comentarios: `version.ts` nombra `crypto.subtle` y `node:crypto` para
+      // explicar por qué no los usa, y eso no es un import.
+      codigo: readFileSync(join(DIRECTORIO_GEOMETRIA, archivo), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, ""),
+    }));
+
+  it("lee todos los archivos del módulo, para que el chequeo no pase por vacío", () => {
+    expect(fuentes.map(({ archivo }) => archivo).sort()).toEqual([
+      "correccion.ts",
+      "index.ts",
+      "marcas.ts",
+      "pista.ts",
+      "tipos.ts",
+      "version.ts",
+    ]);
+  });
+
+  it.each(["three", "node:", "document", "window", "crypto.subtle"])(
+    "ningún archivo de src/geometria/ menciona %s",
+    (prohibido) => {
+      const infractores = fuentes
+        .filter(({ codigo }) => codigo.includes(prohibido))
+        .map(({ archivo }) => archivo);
+
+      expect(infractores).toEqual([]);
+    },
+  );
+
+  it("pista.ts importa solo módulos relativos del propio módulo", () => {
+    const pista = fuentes.find(({ archivo }) => archivo === "pista.ts");
+
+    expect(pista).toBeDefined();
+    const imports = (pista?.codigo ?? "").match(/from\s+"([^"]+)"/g) ?? [];
+
+    expect(imports.length).toBeGreaterThan(0);
+    for (const sentencia of imports) {
+      expect(sentencia).toMatch(/from\s+"\.\/[a-z]+\.js"/);
+    }
+  });
+});
