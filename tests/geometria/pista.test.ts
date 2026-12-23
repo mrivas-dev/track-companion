@@ -476,6 +476,31 @@ describe("construirTrazado: trazado plegado", () => {
   });
 });
 
+describe("construirTrazado: es la única puerta de entrada (FR-001, casos borde del spec)", () => {
+  it("rechaza un trazo de 5 puntos en vez de ofrecer un trazado jugable", () => {
+    const archivo = { ...leerArchivoPista(), centerline: leerArchivoPista().centerline.slice(0, 5) };
+
+    expect(() => construirTrazado(archivo)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "pocos-puntos" }),
+    );
+  });
+
+  it.each([
+    ["sin centerline", (archivo: Record<string, unknown>) => delete archivo.centerline],
+    ["con ancho 0", (archivo: Record<string, unknown>) => (archivo.ancho_m = 0)],
+    ["con meta negativa", (archivo: Record<string, unknown>) => (archivo.meta_m = -1)],
+  ])("lanza ErrorPista con código, no un TypeError, con un archivo %s", (_caso, romper) => {
+    const archivo = { ...leerArchivoPista() } as unknown as Record<string, unknown>;
+    romper(archivo);
+
+    // La validación tiene que correr adentro de `construirTrazado`: un
+    // consumidor nuevo no puede saltearla y recibir geometría de un archivo roto.
+    expect(() => construirTrazado(archivo as unknown as ArchivoPista)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista" }),
+    );
+  });
+});
+
 describe("construirTrazado: parámetros explícitos", () => {
   it("usa los parámetros por defecto si no se le pasan y los respeta si se le pasan", () => {
     const archivo = leerArchivoPista();

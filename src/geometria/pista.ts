@@ -121,6 +121,10 @@ function validarLineaOptima(valor: unknown): readonly Punto[] | null {
  * Entrada principal del módulo: del archivo de pista al trazado completo, con
  * meta, sectores, bordes, línea óptima y versión.
  *
+ * Valida el archivo acá adentro, no en el llamador: es la única puerta de
+ * entrada, así que ningún consumidor futuro puede saltearse la validación y
+ * recibir geometría de un archivo roto (FR-001, casos borde del spec).
+ *
  * Compone las tres piezas ya implementadas —corrección (#11), meta y sectores
  * (#13) y versión (#12)— sin reimplementar geometría. Es determinista: no lee
  * nada fuera del archivo y los parámetros, así que dos cargas dan el mismo
@@ -133,8 +137,8 @@ export function construirTrazado(
   archivo: ArchivoPista,
   parametros: ParametrosCorreccion = PARAMETROS_POR_DEFECTO,
 ): Trazado {
-  const trazo = sinPuntoDeCierre(archivo.centerline);
-  const geometria = corregirTrazo(trazo, archivo.ancho_m, parametros);
+  const pista = validarArchivoPista(archivo);
+  const geometria = corregirTrazo(pista.trazo, pista.ancho_m, parametros);
 
   if (geometria.diagnostico.plegado) {
     throw new ErrorPista(
@@ -143,13 +147,13 @@ export function construirTrazado(
     );
   }
 
-  const { meta, sectores } = marcarMetaYSectores(geometria, archivo.meta_m);
+  const { meta, sectores } = marcarMetaYSectores(geometria, pista.meta_m);
 
   return {
-    pistaId: archivo.id,
-    nombre: archivo.nombre,
-    version: calcularVersionTrazado(trazo, archivo.ancho_m, parametros),
-    ancho_m: archivo.ancho_m,
+    pistaId: pista.id,
+    nombre: pista.nombre,
+    version: calcularVersionTrazado(pista.trazo, pista.ancho_m, parametros),
+    ancho_m: pista.ancho_m,
     parametros: { ...parametros },
     eje: geometria.eje,
     s: geometria.s,
@@ -157,7 +161,7 @@ export function construirTrazado(
     meta,
     sectores,
     bordes: geometria.bordes,
-    lineaOptima: archivo.linea_optima ?? geometria.eje,
+    lineaOptima: pista.linea_optima ?? geometria.eje,
     diagnostico: geometria.diagnostico,
   };
 }
