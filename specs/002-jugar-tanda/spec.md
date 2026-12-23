@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#5](https://github.com/mrivas-dev/track-companion/issues/5)
+
 **Input**: Recorrer la pista en 3D, cronometrar vueltas de meta a meta, penalizar salidas de pista sin anular la vuelta, y poder reiniciar. Un visitante puede jugar esto entero en modo práctica.
 
 ## User Scenarios & Testing *(mandatory)*

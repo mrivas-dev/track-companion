@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#9](https://github.com/mrivas-dev/track-companion/issues/9)
+
 **Input**: Reproducir otra vuelta superpuesta a la tanda en curso: las diez **vueltas destacadas** de la pista y la **mejor vuelta propia** (mejor personal del piloto, o mejor de la tanda del visitante).
 
 ## User Scenarios & Testing *(mandatory)*

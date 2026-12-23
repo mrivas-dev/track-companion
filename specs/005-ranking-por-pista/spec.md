@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#8](https://github.com/mrivas-dev/track-companion/issues/8)
+
 **Input**: Un ranking por pista, de todos los eventos, abierto a cualquier piloto logueado, ordenado por mejor tiempo corregido sobre la versión de trazado vigente.
 
 ## User Scenarios & Testing *(mandatory)*

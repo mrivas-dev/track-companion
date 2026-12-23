@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#6](https://github.com/mrivas-dev/track-companion/issues/6)
+
 **Input**: El juego vive en la página de inscripción de un evento, sin login propio. La sesión llega desde la página padre. Visitante, piloto e inscripto se distinguen como en el glosario.
 
 ## User Scenarios & Testing *(mandatory)*

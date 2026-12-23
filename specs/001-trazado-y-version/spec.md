@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#4](https://github.com/mrivas-dev/track-companion/issues/4)
+
 **Input**: Geometría jugable de una pista a partir del trazo marcado a mano; meta y sectores en metros; versión de trazado calculada para que solo se comparen vueltas de la misma geometría.
 
 ## User Scenarios & Testing *(mandatory)*

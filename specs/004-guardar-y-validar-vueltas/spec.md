@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**GitHub**: [#7](https://github.com/mrivas-dev/track-companion/issues/7)
+
 **Input**: Las vueltas de un piloto se persisten. El servidor no confía en el conteo de salidas del cliente: las recalcula con la telemetría y el mismo trazado, y se queda con el mayor. Solo acepta la versión de trazado vigente.
 
 ## User Scenarios & Testing *(mandatory)*
