@@ -59,7 +59,7 @@ export interface ParametrosCorreccion {
 }
 
 export const PARAMETROS_POR_DEFECTO: ParametrosCorreccion = {
-  versionAlgoritmo: "1",
+  versionAlgoritmo: "2",
   pasoRemuestreo_m: 2,
   radioMinimo_m: 10,
   tensionCatmullRom: 0.5,

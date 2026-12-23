@@ -23,10 +23,10 @@ function trazadoDe(eje: readonly Punto[], longitud_m: number): Trazado {
   return {
     pistaId: "prueba",
     nombre: "Prueba",
-    version: "v1-00000000",
+    version: "v2-00000000",
     ancho_m: 12,
     parametros: {
-      versionAlgoritmo: "1",
+      versionAlgoritmo: "2",
       pasoRemuestreo_m: 2,
       radioMinimo_m: 10,
       tensionCatmullRom: 0.5,

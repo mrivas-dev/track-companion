@@ -302,7 +302,7 @@ describe("construirTrazado: el trazado completo de data/pista-1.json", () => {
   });
 
   it("trae la versión calculada con los parámetros por defecto", () => {
-    expect(trazado.version).toBe("v1-38d6c840");
+    expect(trazado.version).toBe("v2-e3a47b45");
   });
 
   it("no marca el trazado de la pista 1 como plegado", () => {
@@ -405,7 +405,7 @@ describe("construirTrazado: la versión no se escribe a mano (FR-008)", () => {
     };
 
     expect(construirTrazado(conVersionEscrita).version).toBe(construirTrazado(archivo).version);
-    expect(construirTrazado(conVersionEscrita).version).toBe("v1-38d6c840");
+    expect(construirTrazado(conVersionEscrita).version).toBe("v2-e3a47b45");
   });
 });
 
