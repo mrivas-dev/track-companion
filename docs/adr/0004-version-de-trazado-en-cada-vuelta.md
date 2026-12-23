@@ -1,0 +1,3 @@
+# Cada vuelta guarda la versión de trazado, y el ranking muestra solo la vigente
+
+Una vuelta hecha sobre otra geometría no es comparable, y el trazado va a cambiar: primero por la corrección del trazo y después por mediciones más precisas. Cada pista tiene una versión de trazado vigente, y cada vuelta guarda la versión sobre la que se corrió. El ranking y los fantasmas usan solo la versión vigente; las vueltas de versiones anteriores se conservan pero quedan fuera. Lo que descartamos fue mantener el ranking entre versiones (mezcla tiempos no comparables) y borrarlo en cada cambio (pierde datos).

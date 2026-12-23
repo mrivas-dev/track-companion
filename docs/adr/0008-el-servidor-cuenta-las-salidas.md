@@ -1,0 +1,3 @@
+# El servidor recalcula las salidas de pista y usa el mayor conteo
+
+Las salidas de pista cambian el tiempo corregido y por lo tanto el orden del ranking, así que no se puede confiar en el conteo del cliente. El servidor recalcula las salidas desde la telemetría (grabada a 20 Hz fijos) con el mismo módulo de trazado que el juego, y se queda con el **mayor** entre su conteo y el del cliente. Con eso calcula `es_limpia` y el tiempo corregido. Tomar el mayor, y no solo el del servidor, es deliberado: a 20 Hz se pueden escapar salidas muy cortas que el cliente sí vio y que el piloto ya vio penalizadas en el HUD. El cliente puede sumarse salidas, pero no restárselas.
