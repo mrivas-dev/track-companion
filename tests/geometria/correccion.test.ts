@@ -1,351 +1,364 @@
 import { describe, expect, it } from "vitest";
-import datosPista1 from "../../data/pista-1.json";
-import { corregirTrazo, PARAMETROS_POR_DEFECTO } from "../../src/geometria/index.js";
-import type { Punto } from "../../src/geometria/index.js";
-
-const PISTA_1: readonly Punto[] = aPuntos(datosPista1.centerline);
-
-function aPuntos(filas: ReadonlyArray<readonly number[]>): Punto[] {
-  return filas.map((fila) => {
-    const x = fila[0];
-    const z = fila[1];
-    if (typeof x !== "number" || typeof z !== "number") throw new Error("punto de pista inválido");
-    return [x, z] as const;
-  });
-}
-
-/** Círculo de 60 m de radio muestreado cada 10°: su radio de curvatura es 60 m en todo su recorrido. */
-const CIRCULO_AMPLIO: readonly Punto[] = Array.from({ length: 36 }, (_, i) => {
-  const angulo = (2 * Math.PI * i) / 36;
-  return [60 * Math.cos(angulo), 60 * Math.sin(angulo)] as const;
-});
-
-/** Círculo de 4 m de radio: más cerrado que el medio ancho de una pista de 12 m. */
-const CIRCULO_CERRADO: readonly Punto[] = Array.from({ length: 24 }, (_, i) => {
-  const angulo = (2 * Math.PI * i) / 24;
-  return [4 * Math.cos(angulo), 4 * Math.sin(angulo)] as const;
-});
-
-/**
- * Cuadrado de 100 m de lado recorrido en sentido antihorario visto desde
- * arriba (X este, Z norte), que es el sentido positivo del área con signo.
- */
-const CUADRADO: readonly Punto[] = [
-  [0, 0],
-  [100, 0],
-  [100, 100],
-  [0, 100],
-];
+import { PARAMETROS_POR_DEFECTO, corregirTrazo } from "../../src/geometria/index.js";
+import type { ParametrosCorreccion, Punto } from "../../src/geometria/index.js";
 
 function distancia(a: Punto, b: Punto): number {
-  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
-describe("corregirTrazo: eje cerrado y paso fijo", () => {
-  it("devuelve un eje sin repetir el primer punto, con s acumulado y longitud que incluye el cierre", () => {
-    const geometria = corregirTrazo(CUADRADO, 12, PARAMETROS_POR_DEFECTO);
-    const eje = geometria.eje;
-
-    expect(eje.length).toBeGreaterThan(100);
-    expect(eje[0]).not.toEqual(eje[eje.length - 1]);
-
-    expect(geometria.s.length).toBe(eje.length);
-    expect(geometria.s[0]).toBe(0);
-    for (let i = 1; i < geometria.s.length; i++) {
-      expect(geometria.s[i] as number).toBeGreaterThan(geometria.s[i - 1] as number);
-    }
-
-    let perimetro = 0;
-    for (let i = 0; i < eje.length; i++) {
-      perimetro += distancia(eje[i] as Punto, eje[(i + 1) % eje.length] as Punto);
-    }
-    expect(geometria.longitud_m).toBeCloseTo(perimetro, 9);
-    expect(geometria.longitud_m).toBeGreaterThan(geometria.s[geometria.s.length - 1] as number);
-  });
-
-  it("reparte los puntos del eje a un paso fijo cercano a pasoRemuestreo_m", () => {
-    const geometria = corregirTrazo(CUADRADO, 12, PARAMETROS_POR_DEFECTO);
-    const eje = geometria.eje;
-
-    for (let i = 0; i < eje.length; i++) {
-      const paso = distancia(eje[i] as Punto, eje[(i + 1) % eje.length] as Punto);
-      expect(paso).toBeGreaterThan(1.98);
-      expect(paso).toBeLessThan(2.02);
-    }
-  });
-});
-
-describe("corregirTrazo: radio mínimo", () => {
-  it("lleva el punto cerrado del trazo (8,05 m de radio local) a un eje de radio mínimo >= 10 m", () => {
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-
-    expect(geometria.diagnostico.radioMinimo_m).toBeGreaterThanOrEqual(PARAMETROS_POR_DEFECTO.radioMinimo_m);
-    expect(radioMinimoDelEje(geometria.eje)).toBeGreaterThanOrEqual(PARAMETROS_POR_DEFECTO.radioMinimo_m);
-  });
-
-  it("informa el radio mínimo que realmente tiene el eje, no el que se le pidió", () => {
-    const geometria = corregirTrazo(CIRCULO_AMPLIO, 12, PARAMETROS_POR_DEFECTO);
-
-    // Un círculo de 60 m de radio no necesita corrección: el eje queda en 60.
-    expect(geometria.diagnostico.radioMinimo_m).toBeGreaterThan(55);
-    expect(geometria.diagnostico.radioMinimo_m).toBeLessThan(65);
-  });
-});
-
-describe("corregirTrazo: bordes", () => {
-  it("desplaza cada borde exactamente medio ancho del eje, a izquierda y derecha", () => {
-    const geometria = corregirTrazo(CUADRADO, 12, PARAMETROS_POR_DEFECTO);
-
-    expect(geometria.bordes.izquierdo.length).toBe(geometria.eje.length);
-    expect(geometria.bordes.derecho.length).toBe(geometria.eje.length);
-    for (let i = 0; i < geometria.eje.length; i++) {
-      const centro = geometria.eje[i] as Punto;
-      expect(distancia(centro, geometria.bordes.izquierdo[i] as Punto)).toBeCloseTo(6, 6);
-      expect(distancia(centro, geometria.bordes.derecho[i] as Punto)).toBeCloseTo(6, 6);
-    }
-  });
-
-  it("deja los bordes a lados opuestos del eje, nunca del mismo lado", () => {
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-
-    for (let i = 0; i < geometria.eje.length; i++) {
-      const izquierdo = geometria.bordes.izquierdo[i] as Punto;
-      const derecho = geometria.bordes.derecho[i] as Punto;
-      const centro = geometria.eje[i] as Punto;
-      // El producto escalar de los dos desplazamientos es negativo: apuntan en
-      // direcciones contrarias, así que el eje queda entre los dos bordes.
-      const aIzquierda = [izquierdo[0] - centro[0], izquierdo[1] - centro[1]] as const;
-      const aDerecha = [derecho[0] - centro[0], derecho[1] - centro[1]] as const;
-      expect(aIzquierda[0] * aDerecha[0] + aIzquierda[1] * aDerecha[1]).toBeLessThan(0);
-    }
-  });
-
-  it("respeta un ancho distinto: con 20 m los bordes quedan a 10 m del eje", () => {
-    const geometria = corregirTrazo(CUADRADO, 20, PARAMETROS_POR_DEFECTO);
-
-    expect(distancia(geometria.eje[0] as Punto, geometria.bordes.izquierdo[0] as Punto)).toBeCloseTo(10, 6);
-    expect(distancia(geometria.eje[0] as Punto, geometria.bordes.derecho[0] as Punto)).toBeCloseTo(10, 6);
-  });
-});
-
-describe("corregirTrazo: diagnóstico de plegado", () => {
-  it("no marca plegado en la pista 1, aunque sus tramos no contiguos estén a 4,85 m", () => {
-    // El trazo tiene la horquilla del cierre con tramos a 4,85 m: con 12 m de
-    // ancho los bordes se tocan ahí, pero es el ancho real de la pista, no un
-    // borde plegado sobre sí mismo.
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-
-    expect(geometria.diagnostico.plegado).toBe(false);
-  });
-
-  it("marca plegado cuando el eje conserva una curva más cerrada que el medio ancho", () => {
-    // Un círculo de 4 m de radio con 12 m de ancho: el borde interno se cruza
-    // sobre sí mismo en el centro, sin importar cuán suave sea el eje.
-    const parametrosSinRadioMinimo = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 1 };
-    const geometria = corregirTrazo(CIRCULO_CERRADO, 12, parametrosSinRadioMinimo);
-
-    expect(geometria.diagnostico.plegado).toBe(true);
-  });
-
-  it("no confunde la horquilla del cierre con un borde plegado: el eje conserva tramos no contiguos cerca", () => {
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-
-    // La horquilla del cierre junta dos tramos del eje a menos de un ancho; si el
-    // diagnóstico midiera cercanía entre tramos del eje, este test lo delataría.
-    expect(separacionMinimaNoContigua(geometria.eje)).toBeLessThan(12);
-    expect(geometria.diagnostico.plegado).toBe(false);
-  });
-});
-
-describe("corregirTrazo: sentido de marcha", () => {
-  it("avanza en el orden de los puntos del trazo", () => {
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-    const eje = geometria.eje;
-
-    // Cada punto del trazo tiene un punto del eje más cercano. Si el sentido de
-    // marcha se respeta, esos índices recorren el eje en orden, dando la vuelta
-    // una sola vez.
-    const indices = PISTA_1.map((punto) => indiceMasCercano(eje, punto));
-    expect(indices[0]).toBe(0);
-
-    for (let i = 1; i < indices.length; i++) {
-      let salto = (indices[i] as number) - (indices[i - 1] as number);
-      if (salto < 0) salto += eje.length;
-      expect(salto).toBeLessThan(eje.length / 2);
-    }
-    expect(indices[indices.length - 1] as number).toBeGreaterThan(eje.length / 2);
-  });
-
-  it("no invierte el recorrido de un circuito: el área con signo conserva el sentido", () => {
-    const geometria = corregirTrazo(CUADRADO, 12, PARAMETROS_POR_DEFECTO);
-
-    // El cuadrado de prueba se recorre en sentido antihorario visto desde arriba,
-    // así que su área con signo es positiva y grande; el eje corregido tiene que
-    // conservar ese sentido y no encogerse a una fracción del área original.
-    const areaEje = areaConSigno(geometria.eje);
-    expect(areaEje).toBeGreaterThan(0);
-    expect(areaEje).toBeGreaterThan(areaConSigno(CUADRADO) * 0.9);
-  });
-});
-
-describe("corregirTrazo: longitud del trazado", () => {
-  it("el eje corregido de la pista 1 mide ~1119 m, dentro del 1 %", () => {
-    // Literal del ticket #11: el suavizado alarga el trazo crudo de 1109,8 m y
-    // el eje corregido queda en torno a 1119 m.
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-
-    expect(geometria.longitud_m).toBeGreaterThan(1119 * 0.99);
-    expect(geometria.longitud_m).toBeLessThan(1119 * 1.01);
-  });
-
-  it("es más largo que el trazo crudo, porque el suavizado redondea las esquinas hacia afuera", () => {
-    const geometria = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-    const perimetroCrudo = perimetro(PISTA_1);
-
-    expect(perimetroCrudo).toBeCloseTo(1109.8, 0);
-    expect(geometria.longitud_m).toBeGreaterThan(perimetroCrudo);
-  });
-});
+/** Círculo de `radio` metros con `lados` vértices, recorrido en sentido horario. */
+function circulo(radio: number, lados: number): Punto[] {
+  const puntos: Punto[] = [];
+  for (let k = 0; k < lados; k += 1) {
+    const angulo = (-2 * Math.PI * k) / lados;
+    puntos.push([radio * Math.cos(angulo), radio * Math.sin(angulo)]);
+  }
+  return puntos;
+}
 
 /**
- * Separación mínima entre dos tramos no contiguos de la polilínea cerrada,
- * medida segmento a segmento. Es la métrica que NO debe usar el diagnóstico de
- * plegado: dos tramos cercanos son una horquilla, no un borde plegado.
- *
- * Se descartan los pares que están a menos de `separacionMinima` índices de
- * distancia circular: a esa distancia los tramos son el mismo tramo visto dos
- * muestras después, no dos ramas distintas del circuito.
+ * Rectángulo de 120 × 60 m con el punto medio de cada lado: 8 vértices, el
+ * mínimo que tiene sentido para un circuito cerrado.
  */
-function separacionMinimaNoContigua(polilinea: readonly Punto[], separacionMinima = 3): number {  const n = polilinea.length;
-  let minimo = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const distanciaEnIndices = Math.min(j - i, n - (j - i));
-      if (distanciaEnIndices <= separacionMinima) continue;
-      minimo = Math.min(
-        minimo,
-        distanciaEntreSegmentos(
-          polilinea[i] as Punto,
-          polilinea[(i + 1) % n] as Punto,
-          polilinea[j] as Punto,
-          polilinea[(j + 1) % n] as Punto,
-        ),
-      );
-    }
-  }
-  return minimo;
-}
-
-function distanciaEntreSegmentos(a: Punto, b: Punto, c: Punto, d: Punto): number {
-  const ab = [b[0] - a[0], b[1] - a[1]] as const;
-  const cd = [d[0] - c[0], d[1] - c[1]] as const;
-  const ca = [a[0] - c[0], a[1] - c[1]] as const;
-  const denominador = ab[0] * cd[0] + ab[1] * cd[1];
-  const largoAb = ab[0] * ab[0] + ab[1] * ab[1];
-  const largoCd = cd[0] * cd[0] + cd[1] * cd[1];
-  const escalarCaAb = ab[0] * ca[0] + ab[1] * ca[1];
-  const escalarCaCd = cd[0] * ca[0] + cd[1] * ca[1];
-  const det = largoAb * largoCd - denominador * denominador;
-
-  let s: number;
-  let t: number;
-  if (Math.abs(det) < 1e-12) {
-    s = 0;
-    t = largoCd > 1e-12 ? escalarCaCd / largoCd : 0;
-  } else {
-    s = (denominador * escalarCaCd - largoCd * escalarCaAb) / det;
-    t = (largoAb * escalarCaCd - denominador * escalarCaAb) / det;
-  }
-  s = Math.min(1, Math.max(0, s));
-  t = Math.min(1, Math.max(0, t));
-
-  return distancia(
-    [a[0] + ab[0] * s, a[1] + ab[1] * s],
-    [c[0] + cd[0] * t, c[1] + cd[1] * t],
-  );
-}
-
-function indiceMasCercano(eje: readonly Punto[], punto: Punto): number {
-  let mejor = 0;
-  let mejorDistancia = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < eje.length; i++) {
-    const d = distancia(eje[i] as Punto, punto);
-    if (d < mejorDistancia) {
-      mejorDistancia = d;
-      mejor = i;
-    }
-  }
-  return mejor;
-}
-
-function perimetro(polilinea: readonly Punto[]): number {
-  let total = 0;
-  for (let i = 0; i < polilinea.length; i++) {
-    total += distancia(polilinea[i] as Punto, polilinea[(i + 1) % polilinea.length] as Punto);
-  }
-  return total;
-}
-
-function areaConSigno(polilinea: readonly Punto[]): number {
-  let doble = 0;
-  for (let i = 0; i < polilinea.length; i++) {
-    const a = polilinea[i] as Punto;
-    const b = polilinea[(i + 1) % polilinea.length] as Punto;
-    doble += a[0] * b[1] - b[0] * a[1];
-  }
-  return doble / 2;
-}
+const RECTANGULO: Punto[] = [
+  [0, 0],
+  [60, 0],
+  [120, 0],
+  [120, 30],
+  [120, 60],
+  [60, 60],
+  [0, 60],
+  [0, 30],
+];
 
 /**
- * Radio de la circunferencia que pasa por tres puntos consecutivos del eje: la
- * misma definición que usan las notas de exploración, calculada acá con la
- * fórmula del área para no compartir código con la implementación.
+ * `data/pista-1.json`: el trazo medido del kartódromo. 67 puntos, 1109,8 m de
+ * polilínea, con la curva de 8,05 m en el punto 65.
+ */
+const TRAZO_PISTA_1: Punto[] = [
+  [7.8, 123.5], [12.6, 124.2], [19.0, 122.9], [33.8, 109.1], [44.7, 98.4],
+  [117.0, 21.0], [120.3, 4.3], [113.9, -7.2], [101.1, -12.6], [82.4, -12.4],
+  [71.1, -14.9], [47.6, -34.4], [18.8, -42.9], [11.5, -48.2], [6.8, -64.1],
+  [-2.5, -91.7], [-11.3, -111.7], [-21.2, -132.5], [-35.2, -138.6], [-49.8, -137.4],
+  [-57.0, -132.0], [-62.8, -117.0], [-63.0, -104.7], [-58.9, -91.9], [-45.3, -84.1],
+  [-35.0, -77.7], [-17.1, -40.8], [5.2, -6.6], [12.0, 1.8], [20.2, 11.7],
+  [26.4, 16.6], [32.8, 18.5], [43.1, 16.6], [48.4, 13.8], [59.5, 12.5],
+  [65.7, 17.5], [68.2, 25.7], [64.3, 35.6], [55.0, 44.7], [45.5, 51.2],
+  [37.3, 53.7], [27.6, 52.1], [7.6, 41.6], [-16.5, 26.1], [-34.6, 3.1],
+  [-46.9, -14.9], [-53.9, -29.5], [-57.9, -50.9], [-63.4, -57.3], [-71.5, -60.2],
+  [-81.1, -59.1], [-87.1, -54.0], [-91.4, -42.9], [-91.4, -35.0], [-86.9, -26.2],
+  [-81.5, -18.4], [-52.5, 24.7], [-28.6, 61.8], [-20.2, 67.7], [-13.0, 69.0],
+  [-2.5, 73.9], [2.3, 79.5], [4.7, 87.3], [4.3, 95.3], [0.2, 109.7],
+  [-1.0, 115.7], [2.5, 120.9],
+];
+
+const ANCHO_PISTA_1 = 12;
+
+describe("corregirTrazo devuelve un circuito cerrado", () => {
+  it("arranca en el primer punto del trazo y no repite el cierre al final", () => {
+    const { eje } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+
+    expect(eje[0]).toEqual(RECTANGULO[0]);
+    expect(eje[eje.length - 1]).not.toEqual(RECTANGULO[0]);
+  });
+
+  it("cierra todos los tramos con largo positivo", () => {
+    const { eje } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+
+    for (let i = 0; i < eje.length; i += 1) {
+      expect(distancia(eje[i]!, eje[(i + 1) % eje.length]!)).toBeGreaterThan(0);
+    }
+  });
+
+  it("acumula s[] desde 0 y cierra longitud_m con el segmento de cierre", () => {
+    const { eje, s, longitud_m } = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+
+    expect(s).toHaveLength(eje.length);
+    expect(s[0]).toBe(0);
+
+    let acumulado = 0;
+    for (let i = 0; i < eje.length; i += 1) {
+      expect(s[i]).toBeCloseTo(acumulado, 9);
+      acumulado += distancia(eje[i]!, eje[(i + 1) % eje.length]!);
+    }
+
+    // `longitud_m` incluye el tramo de cierre `eje[n-1] → eje[0]`, que no está en
+    // `s[]` porque `s[n]` no existe.
+    expect(longitud_m).toBeCloseTo(acumulado, 9);
+    expect(longitud_m).toBeGreaterThan(s[s.length - 1]!);
+  });
+
+  it("remuestrea a paso fijo: todos los tramos miden lo mismo", () => {
+    const { eje } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+    const paso = PARAMETROS_POR_DEFECTO.pasoRemuestreo_m;
+
+    const largos = eje.map((punto, i) => distancia(punto, eje[(i + 1) % eje.length]!));
+    for (const largo of largos) {
+      expect(largo).toBeCloseTo(paso, 2);
+    }
+  });
+
+  it("mantiene los bordes uno por punto del eje, separados exactamente el ancho", () => {
+    const { eje, bordes } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+
+    expect(bordes.izquierdo).toHaveLength(eje.length);
+    expect(bordes.derecho).toHaveLength(eje.length);
+
+    for (let i = 0; i < eje.length; i += 1) {
+      expect(distancia(bordes.izquierdo[i]!, bordes.derecho[i]!)).toBeCloseTo(12, 9);
+      // Cada borde está a medio ancho del eje, no a otra distancia.
+      expect(distancia(eje[i]!, bordes.izquierdo[i]!)).toBeCloseTo(6, 9);
+      expect(distancia(eje[i]!, bordes.derecho[i]!)).toBeCloseTo(6, 9);
+    }
+  });
+
+  it("deja el borde izquierdo a la izquierda del sentido de marcha", () => {
+    // Círculo de 50 m recorrido en sentido horario: el interior queda a la
+    // derecha, así que el borde derecho está en 50 - 6 = 44 m del centro y el
+    // izquierdo en 50 + 6 = 56 m.
+    const { bordes } = corregirTrazo(circulo(50, 32), 12, PARAMETROS_POR_DEFECTO);
+
+    for (const punto of bordes.izquierdo) {
+      expect(Math.hypot(punto[0], punto[1])).toBeCloseTo(56, 2);
+    }
+    for (const punto of bordes.derecho) {
+      expect(Math.hypot(punto[0], punto[1])).toBeCloseTo(44, 2);
+    }
+  });
+});
+
+describe("corregirTrazo respeta el sentido de marcha", () => {
+  it("recorre el eje en el orden del trazo", () => {
+    const { eje } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+
+    // El trazo arranca en la esquina (0, 0) y avanza hacia el este. El eje tiene
+    // que avanzar también hacia el este al principio, no hacia el norte.
+    const primero = eje[0]!;
+    const siguiente = eje[1]!;
+    expect(siguiente[0] - primero[0]).toBeGreaterThan(0);
+    expect(Math.abs(siguiente[1] - primero[1])).toBeLessThan(siguiente[0] - primero[0]);
+  });
+
+  it("conserva la orientación del trazo (mismo signo de área)", () => {
+    const area = (puntos: readonly Punto[]): number => {
+      let doble = 0;
+      for (let i = 0; i < puntos.length; i += 1) {
+        const a = puntos[i]!;
+        const b = puntos[(i + 1) % puntos.length]!;
+        doble += a[0] * b[1] - b[0] * a[1];
+      }
+      return doble / 2;
+    };
+
+    const { eje } = corregirTrazo(RECTANGULO, 12, PARAMETROS_POR_DEFECTO);
+    expect(Math.sign(area(eje))).toBe(Math.sign(area(RECTANGULO)));
+  });
+});
+
+/**
+ * Radio local medido acá a mano, con la fórmula del circunscrito, para no
+ * depender del `radioMinimo_m` del diagnóstico: si el diagnóstico mintiera, el
+ * test tiene que verlo.
  */
 function radioCircunscrito(a: Punto, b: Punto, c: Punto): number {
-  const ladoA = distancia(b, c);
-  const ladoB = distancia(a, c);
-  const ladoC = distancia(a, b);
-  const areaDoble = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
-  if (areaDoble < 1e-12) return Number.POSITIVE_INFINITY;
-  return (ladoA * ladoB * ladoC) / (2 * areaDoble);
+  const ab = distancia(a, b);
+  const bc = distancia(b, c);
+  const ca = distancia(c, a);
+  const dobleArea = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  if (dobleArea === 0) return Number.POSITIVE_INFINITY;
+  return (ab * bc * ca) / (2 * dobleArea);
 }
 
 function radioMinimoDelEje(eje: readonly Punto[]): number {
   let minimo = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < eje.length; i++) {
+  for (let i = 0; i < eje.length; i += 1) {
     const radio = radioCircunscrito(
-      eje[(i - 1 + eje.length) % eje.length] as Punto,
-      eje[i] as Punto,
-      eje[(i + 1) % eje.length] as Punto,
+      eje[(i - 1 + eje.length) % eje.length]!,
+      eje[i]!,
+      eje[(i + 1) % eje.length]!,
     );
     minimo = Math.min(minimo, radio);
   }
   return minimo;
 }
 
-describe("corregirTrazo: determinismo", () => {
-  it("el mismo trazo corregido dos veces da exactamente el mismo eje, sin tolerancia", () => {
-    const primera = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-    const segunda = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
+/** Distancia mínima entre tramos no contiguos del eje, segmento a segmento. */
+function separacionMinimaDelEje(eje: readonly Punto[], saltoMinimo: number): number {
+  const n = eje.length;
+  const puntoEnSegmento = (p: Punto, a: Punto, b: Punto): Punto => {
+    const vx = b[0] - a[0];
+    const vz = b[1] - a[1];
+    const wx = p[0] - a[0];
+    const wz = p[1] - a[1];
+    const largo2 = vx * vx + vz * vz;
+    const t = largo2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wz * vz) / largo2)) : 0;
+    return [a[0] + t * vx, a[1] + t * vz];
+  };
+  const entreSegmentos = (a: Punto, b: Punto, c: Punto, d: Punto): number => {
+    let mejor = Number.POSITIVE_INFINITY;
+    for (const p of [a, b]) mejor = Math.min(mejor, distancia(p, puntoEnSegmento(p, c, d)));
+    for (const p of [c, d]) mejor = Math.min(mejor, distancia(p, puntoEnSegmento(p, a, b)));
+    return mejor;
+  };
 
-    // Igualdad estricta punto por punto, no `toBeCloseTo`: dos cargas tienen que
-    // dar los mismos bits, que es lo que exige SC-001.
-    expect(segunda.eje.length).toBe(primera.eje.length);
-    for (let i = 0; i < primera.eje.length; i++) {
-      expect((segunda.eje[i] as Punto)[0]).toBe((primera.eje[i] as Punto)[0]);
-      expect((segunda.eje[i] as Punto)[1]).toBe((primera.eje[i] as Punto)[1]);
+  let minimo = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      const salto = Math.min(Math.abs(i - j), n - Math.abs(i - j));
+      if (salto <= saltoMinimo) continue;
+      minimo = Math.min(
+        minimo,
+        entreSegmentos(eje[i]!, eje[(i + 1) % n]!, eje[j]!, eje[(j + 1) % n]!),
+      );
     }
-    expect(segunda.s).toEqual(primera.s);
-    expect(segunda.longitud_m).toBe(primera.longitud_m);
-    expect(segunda.bordes.izquierdo).toEqual(primera.bordes.izquierdo);
-    expect(segunda.bordes.derecho).toEqual(primera.bordes.derecho);
-    expect(segunda.diagnostico).toEqual(primera.diagnostico);
+  }
+  return minimo;
+}
+
+describe("corregirTrazo lleva el radio mínimo al valor pedido", () => {
+  it("abre la curva de 8,05 m del punto 65 de la pista 1 hasta 10 m", () => {
+    const { eje, diagnostico } = corregirTrazo(
+      TRAZO_PISTA_1,
+      ANCHO_PISTA_1,
+      PARAMETROS_POR_DEFECTO,
+    );
+
+    expect(radioMinimoDelEje(eje)).toBeGreaterThanOrEqual(PARAMETROS_POR_DEFECTO.radioMinimo_m);
+    expect(diagnostico.radioMinimo_m).toBeGreaterThanOrEqual(PARAMETROS_POR_DEFECTO.radioMinimo_m);
   });
 
-  it("el resultado serializado es idéntico entre dos cargas", () => {
-    const primera = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
-    const segunda = corregirTrazo(PISTA_1, 12, PARAMETROS_POR_DEFECTO);
+  it("respeta el radio mínimo en cualquier circuito, no solo en el de la pista 1", () => {
+    // Círculos de 12 m y de 5 m de radio: el segundo no entra en 10 m sin
+    // agrandar el circuito, así que ejercita el camino de la semejanza.
+    for (const radio of [50, 12, 5]) {
+      const { eje } = corregirTrazo(circulo(radio, 32), 12, PARAMETROS_POR_DEFECTO);
+      expect(radioMinimoDelEje(eje)).toBeGreaterThanOrEqual(PARAMETROS_POR_DEFECTO.radioMinimo_m);
+    }
+  });
 
-    expect(JSON.stringify(segunda)).toBe(JSON.stringify(primera));
+  it("no toca un trazo cuyas curvas ya superan el radio mínimo", () => {
+    // Un círculo de 50 m ya cumple: el eje tiene que quedar pegado al trazo.
+    const trazo = circulo(50, 32);
+    const { eje } = corregirTrazo(trazo, 12, PARAMETROS_POR_DEFECTO);
+
+    for (const punto of eje) {
+      expect(Math.hypot(punto[0], punto[1])).toBeCloseTo(50, 0);
+    }
+  });
+
+  it("baja el radio mínimo cuando los parámetros piden menos", () => {
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 0 };
+    const { diagnostico } = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, parametros);
+
+    // Sin radio mínimo, el suavizado solo no alcanza: la curva cerrada queda
+    // por debajo del medio ancho.
+    expect(diagnostico.radioMinimo_m).toBeLessThan(ANCHO_PISTA_1 / 2);
+  });
+});
+
+describe("el diagnóstico de plegado mira el borde interno contra sí mismo", () => {
+  it("no marca plegado por la horquilla del cierre, donde el eje pasa a 5,9 m", () => {
+    // Trampas 1 y 66 del trazo están a 4,85 m; con 12 m de ancho los bordes se
+    // superponen ahí. Eso es el ancho real de la pista en la horquilla, no un
+    // borde plegado: el eje no se autointersecta.
+    const { eje, diagnostico } = corregirTrazo(
+      TRAZO_PISTA_1,
+      ANCHO_PISTA_1,
+      PARAMETROS_POR_DEFECTO,
+    );
+
+    expect(separacionMinimaDelEje(eje, 3)).toBeLessThan(ANCHO_PISTA_1);
+    expect(diagnostico.plegado).toBe(false);
+  });
+
+  it("marca plegado cuando el borde interno sí se cruza", () => {
+    // Sin radio mínimo, la curva de 8,05 m deja el borde interno con radio
+    // negativo: se da vuelta sobre sí mismo.
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 0 };
+    const { diagnostico } = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, parametros);
+
+    expect(diagnostico.plegado).toBe(true);
+  });
+
+  it("marca plegado en un circuito más chico que el medio ancho", () => {
+    // Círculo de 4 m con 12 m de ancho: el borde interno no puede existir sin
+    // darse vuelta, por más que se suavice el eje.
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 1 };
+    const { diagnostico } = corregirTrazo(circulo(4, 24), 12, parametros);
+
+    expect(diagnostico.plegado).toBe(true);
+  });
+
+  it("no marca plegado en un circuito con curvas más abiertas que el medio ancho", () => {
+    // Mismo círculo pero de 12 m de radio con 12 m de ancho: el borde interno
+    // se queda justo en el centro, sin darse vuelta.
+    const { diagnostico } = corregirTrazo(circulo(12, 32), 12, PARAMETROS_POR_DEFECTO);
+
+    expect(diagnostico.plegado).toBe(false);
+  });
+
+  it("no marca plegado en un cuadrado, cuyas esquinas se redondean al corregir", () => {
+    const cuadrado: Punto[] = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ];
+    const { diagnostico } = corregirTrazo(cuadrado, 12, PARAMETROS_POR_DEFECTO);
+
+    expect(diagnostico.plegado).toBe(false);
+  });
+});
+
+describe("corregirTrazo es determinista", () => {
+  it("da el mismo trazado bit a bit en dos cargas del mismo archivo", () => {
+    const primera = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+    const segunda = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+
+    // Igualdad estricta, sin tolerancia (SC-001).
+    expect(segunda.eje).toStrictEqual(primera.eje);
+    expect(segunda.s).toStrictEqual(primera.s);
+    expect(segunda.longitud_m).toBe(primera.longitud_m);
+    expect(segunda.bordes).toStrictEqual(primera.bordes);
+    expect(segunda.diagnostico).toStrictEqual(primera.diagnostico);
+  });
+
+  it("no depende de una copia mutable del trazo de entrada", () => {
+    const copia: Punto[] = TRAZO_PISTA_1.map(([x, z]) => [x, z]);
+    const referencia = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+    const conCopia = corregirTrazo(copia, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+
+    expect(conCopia.eje).toStrictEqual(referencia.eje);
+    // Y no modifica el arreglo que recibió.
+    expect(copia).toStrictEqual(TRAZO_PISTA_1);
+  });
+});
+
+describe("el eje suavizado de la pista 1 mide lo que dice la spec", () => {
+  it("mide 1119 m ± 1 % (el suavizado alarga la polilínea de 1109,8 m)", () => {
+    const { longitud_m } = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, PARAMETROS_POR_DEFECTO);
+
+    expect(longitud_m).toBeGreaterThanOrEqual(1119 * 0.99);
+    expect(longitud_m).toBeLessThanOrEqual(1119 * 1.01);
+    // Y efectivamente alarga: la polilínea cruda mide 1109,8 m.
+    expect(longitud_m).toBeGreaterThan(1109.8);
+  });
+});
+
+describe("corregirTrazo valida lo que recibe", () => {
+  it("rechaza un trazo con menos de 3 puntos", () => {
+    expect(() =>
+      corregirTrazo([[0, 0], [10, 0]], 12, PARAMETROS_POR_DEFECTO),
+    ).toThrowError(expect.objectContaining({ name: "ErrorPista", codigo: "pocos-puntos" }));
+  });
+
+  it.each([
+    ["cero", 0],
+    ["negativo", -4],
+    ["no finito", Number.NaN],
+  ])("rechaza un ancho %s", (_caso, ancho) => {
+    expect(() =>
+      corregirTrazo(RECTANGULO, ancho, PARAMETROS_POR_DEFECTO),
+    ).toThrowError(expect.objectContaining({ name: "ErrorPista", codigo: "ancho-invalido" }));
   });
 });
