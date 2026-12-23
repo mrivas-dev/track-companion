@@ -1,279 +1,413 @@
+import { ErrorPista } from "./tipos.js";
 import type { GeometriaCorregida, ParametrosCorreccion, Punto } from "./tipos.js";
 
 /**
- * Paso del muestreo denso de cada tramo del Catmull-Rom, en metros. Es una
- * resolución interna de cálculo: no entra en la versión de trazado.
+ * Corrección del trazo crudo al trazado jugable (ADR 0003).
+ *
+ * Cadena: Catmull-Rom cerrado → remuestreo a paso fijo → radio mínimo → bordes.
+ * Todo es aritmética en coma flotante de doble precisión, sin aleatoriedad ni
+ * acumulación dependiente del orden: dos cargas del mismo trazo dan el mismo eje
+ * bit a bit (FR-003, SC-001).
  */
-const PASO_DENSO_M = 0.25;
+
+/** Tramos del muestreo denso por cada paso de remuestreo. */
+const SUBMUESTRAS_POR_PASO = 4;
+/** Cuánto se pide de más al radio mínimo, para que el remuestreo no lo baje. */
+const MARGEN_RADIO = 1.02;
+const MAX_VUELTAS_RADIO = 8;
+const MAX_BARRIDOS_RELAJADO = 64;
+/** Cuánto del punto se corre hacia el punto medio de sus vecinos por barrido. */
+const PESO_RELAJADO = 0.5;
+/** Si la relajación encoge el circuito más que esto, se descarta. */
+const PISO_LONGITUD_RELAJADO = 0.5;
+/** Tolerancia de las comparaciones de distancias acumuladas. */
+const EPSILON = 1e-9;
 
 function distancia(a: Punto, b: Punto): number {
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  return Math.hypot(dx, dz);
-}
-
-/** Punto en la posición `i` de una polilínea cerrada, con índice circular. */
-function puntoEn(puntos: readonly Punto[], i: number): Punto {
-  const n = puntos.length;
-  return puntos[((i % n) + n) % n] as Punto;
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
 /**
- * Muestrea el Catmull-Rom cerrado que pasa por los puntos del trazo.
+ * Radio de la circunferencia que pasa por tres puntos, en metros.
  *
- * Catmull-Rom de Hermite: la tangente en cada punto es `tension` veces la
- * cuerda entre sus dos vecinos, y el tramo entre `p1` y `p2` se interpola con
- * las tangentes de ambos extremos. El muestreo es denso y a paso fijo por
- * tramo, para que el resultado no dependa de dónde caen los puntos del trazo.
+ * Es la definición de radio local que usan las notas de exploración: el
+ * circunscrito de tres puntos consecutivos. Con puntos alineados o repetidos el
+ * radio es infinito: la curva no dobla.
  */
-function muestrearCatmullRom(trazo: readonly Punto[], tension: number): Punto[] {
+function radioLocal(a: Punto, b: Punto, c: Punto): number {
+  const ab = distancia(a, b);
+  const bc = distancia(b, c);
+  const ca = distancia(c, a);
+  if (ab <= 0 || bc <= 0 || ca <= 0) return Number.POSITIVE_INFINITY;
+
+  const dobleArea = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  if (dobleArea <= 1e-12) return Number.POSITIVE_INFINITY;
+
+  return (ab * bc * ca) / (2 * dobleArea);
+}
+
+function radioMinimo(puntos: readonly Punto[]): number {
+  if (puntos.length < 3) return Number.POSITIVE_INFINITY;
+
+  let minimo = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < puntos.length; i += 1) {
+    const a = puntos[(i - 1 + puntos.length) % puntos.length];
+    const b = puntos[i];
+    const c = puntos[(i + 1) % puntos.length];
+    if (a === undefined || b === undefined || c === undefined) continue;
+    const radio = radioLocal(a, b, c);
+    if (radio < minimo) minimo = radio;
+  }
+
+  return minimo;
+}
+
+function longitud(puntos: readonly Punto[]): number {
+  let total = 0;
+  for (let i = 0; i < puntos.length; i += 1) {
+    const a = puntos[i];
+    const b = puntos[(i + 1) % puntos.length];
+    if (a === undefined || b === undefined) continue;
+    total += distancia(a, b);
+  }
+
+  return total;
+}
+
+/**
+ * Muestreo denso del Catmull-Rom cerrado.
+ *
+ * Se usa la forma de tensión (cardinal): las tangentes en `p1` y `p2` son
+ * `tension * (p2 - p0)` y `tension * (p3 - p1)`, y cada tramo se interpola con
+ * los polinomios de Hermite. Con `tension = 0.5` queda el Catmull-Rom clásico.
+ *
+ * El muestreo es denso (varios puntos por paso) a propósito: así el remuestreo
+ * a paso fijo no se saltea curvas cerradas ni esquinas, y el radio mínimo se
+ * mide sobre una curva fina, no sobre la polilínea de control.
+ */
+function muestrearCatmullRom(
+  trazo: readonly Punto[],
+  tension: number,
+  pasoDenso: number,
+): Punto[] {
   const n = trazo.length;
-  const muestras: Punto[] = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = puntoEn(trazo, i - 1);
-    const p1 = puntoEn(trazo, i);
-    const p2 = puntoEn(trazo, i + 1);
-    const p3 = puntoEn(trazo, i + 2);
-    const tangente1x = (p2[0] - p0[0]) * tension;
-    const tangente1z = (p2[1] - p0[1]) * tension;
-    const tangente2x = (p3[0] - p1[0]) * tension;
-    const tangente2z = (p3[1] - p1[1]) * tension;
-    const pasos = Math.max(4, Math.ceil(distancia(p1, p2) / PASO_DENSO_M));
-    for (let k = 0; k < pasos; k++) {
-      const t = k / pasos;
+  const salida: Punto[] = [];
+
+  for (let i = 0; i < n; i += 1) {
+    const p0 = trazo[(i - 1 + n) % n];
+    const p1 = trazo[i];
+    const p2 = trazo[(i + 1) % n];
+    const p3 = trazo[(i + 2) % n];
+    if (p0 === undefined || p1 === undefined || p2 === undefined || p3 === undefined) continue;
+
+    const m1x = tension * (p2[0] - p0[0]);
+    const m1z = tension * (p2[1] - p0[1]);
+    const m2x = tension * (p3[0] - p1[0]);
+    const m2z = tension * (p3[1] - p1[1]);
+
+    const tramos = Math.max(1, Math.ceil(distancia(p1, p2) / pasoDenso));
+    for (let k = 0; k < tramos; k += 1) {
+      const t = k / tramos;
       const t2 = t * t;
       const t3 = t2 * t;
       const h00 = 2 * t3 - 3 * t2 + 1;
       const h10 = t3 - 2 * t2 + t;
       const h01 = -2 * t3 + 3 * t2;
       const h11 = t3 - t2;
-      muestras.push([
-        h00 * p1[0] + h10 * tangente1x + h01 * p2[0] + h11 * tangente2x,
-        h00 * p1[1] + h10 * tangente1z + h01 * p2[1] + h11 * tangente2z,
+
+      salida.push([
+        h00 * p1[0] + h10 * m1x + h01 * p2[0] + h11 * m2x,
+        h00 * p1[1] + h10 * m1z + h01 * p2[1] + h11 * m2z,
       ]);
     }
   }
-  return muestras;
-}
 
-/**
- * Remuestrea la polilínea cerrada a paso fijo: la misma cantidad de puntos, a
- * igual distancia de arco, desde el primero. El paso real es
- * `longitud / cantidad`, lo más cercano posible a `paso_m`.
- */
-function remuestrear(puntos: readonly Punto[], paso_m: number): Punto[] {
-  const n = puntos.length;
-  const acumulada: number[] = [0];
-  for (let i = 0; i < n; i++) {
-    acumulada.push((acumulada[i] as number) + distancia(puntoEn(puntos, i), puntoEn(puntos, i + 1)));
-  }
-  const longitud = acumulada[n] as number;
-  const cantidad = Math.max(3, Math.round(longitud / paso_m));
-  const salida: Punto[] = [];
-  let tramo = 0;
-  for (let k = 0; k < cantidad; k++) {
-    const objetivo = (longitud * k) / cantidad;
-    while (tramo < n - 1 && (acumulada[tramo + 1] as number) < objetivo) tramo++;
-    const desde = acumulada[tramo] as number;
-    const hasta = acumulada[tramo + 1] as number;
-    const largo = hasta - desde;
-    const w = largo === 0 ? 0 : (objetivo - desde) / largo;
-    const a = puntoEn(puntos, tramo);
-    const b = puntoEn(puntos, tramo + 1);
-    salida.push([a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w]);
-  }
   return salida;
 }
 
 /**
- * Radio de la circunferencia que pasa por tres puntos. `Infinity` si los tres
- * puntos son colineales (tramo recto, sin radio que exigir).
- */
-function radioCircunscrito(a: Punto, b: Punto, c: Punto): number {
-  const ladoA = distancia(b, c);
-  const ladoB = distancia(a, c);
-  const ladoC = distancia(a, b);
-  const semiperimetro = (ladoA + ladoB + ladoC) / 2;
-  const producto = semiperimetro * (semiperimetro - ladoA) * (semiperimetro - ladoB) * (semiperimetro - ladoC);
-  if (producto <= 1e-18) return Number.POSITIVE_INFINITY;
-  return (ladoA * ladoB * ladoC) / (4 * Math.sqrt(producto));
-}
-
-/** Radio local de cada punto: el de sus tres puntos consecutivos. */
-function radiosLocales(eje: readonly Punto[]): number[] {
-  return eje.map((_, i) =>
-    radioCircunscrito(puntoEn(eje, i - 1), puntoEn(eje, i), puntoEn(eje, i + 1)),
-  );
-}
-
-function radioMinimo(eje: readonly Punto[]): number {
-  let minimo = Number.POSITIVE_INFINITY;
-  for (const radio of radiosLocales(eje)) {
-    if (radio < minimo) minimo = radio;
-  }
-  return minimo;
-}
-
-/** Peso del corte de esquinas por pasada: qué fracción del camino al punto medio se recorre. */
-const PESO_CORTE = 0.25;
-
-/** Cuántos puntos a cada lado de una curva cerrada se incluyen en el corte. */
-const ALCANCE_CORTE = 2;
-
-/** Reducciones del peso que se prueban antes de abandonar una pasada. */
-const REDUCCIONES_PESO = 10;
-
-/** Pasadas máximas del corte de esquinas. */
-const PASADAS_MAXIMAS = 500;
-
-/**
- * Abre las curvas del eje que quedaron por debajo del radio mínimo.
+ * Remuestreo a paso fijo, sin repetir el primer punto al final.
  *
- * Método: corte de esquinas enmascarado. Solo se mueven los puntos cuya curva
- * es demasiado cerrada (y sus vecinos, para que la curva nueva no tenga un
- * vértice), y cada punto se acerca a la mitad del segmento entre sus vecinos.
- * Cada pasada se acepta solo si el radio mínimo del eje entero sube, y el peso
- * se reduce a la mitad cuando no sube. Se eligió este método y no un empuje
- * radial ni un empalme de arcos porque es local (no toca los tramos rectos),
- * monótono (el radio mínimo nunca baja) y no depende de una tolerancia oculta:
- * la condición de parada es el radio mínimo medido sobre el propio eje.
+ * El paso efectivo es `longitud / round(longitud / paso)`: si se usara `paso`
+ * tal cual, el último tramo quedaría corto y el eje no cerraría parejo. Con el
+ * paso corregido todos los tramos miden lo mismo y el de cierre también.
  */
-function abrirCurvas(eje: readonly Punto[], radioMinimo_m: number, paso_m: number): Punto[] {
-  let actual: Punto[] = eje.map((p) => [p[0], p[1]] as Punto);
-  let peso = PESO_CORTE;
-  for (let pasada = 0; pasada < PASADAS_MAXIMAS; pasada++) {
-    const minimo = radioMinimo(actual);
-    if (minimo >= radioMinimo_m) break;
-    const n = actual.length;
-    const radios = radiosLocales(actual);
-    let afectado = radios.map((radio) => radio < radioMinimo_m);
-    for (let vuelta = 0; vuelta < ALCANCE_CORTE; vuelta++) {
-      const siguiente = afectado.slice();
-      for (let i = 0; i < n; i++) {
-        if (!afectado[i]) continue;
-        siguiente[(i - 1 + n) % n] = true;
-        siguiente[(i + 1) % n] = true;
-      }
-      afectado = siguiente;
+function remuestrear(curva: readonly Punto[], paso: number): Punto[] {
+  const total = longitud(curva);
+  const cantidad = Math.max(3, Math.round(total / paso));
+  const pasoEfectivo = total / cantidad;
+  const salida: Punto[] = [];
+
+  let objetivo = 0;
+  let recorrido = 0;
+
+  for (let i = 0; i < curva.length && salida.length < cantidad; i += 1) {
+    const a = curva[i];
+    const b = curva[(i + 1) % curva.length];
+    if (a === undefined || b === undefined) continue;
+
+    const tramo = distancia(a, b);
+    if (tramo <= 0) continue;
+
+    while (salida.length < cantidad && objetivo < recorrido + tramo - EPSILON) {
+      const t = (objetivo - recorrido) / tramo;
+      salida.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+      objetivo += pasoEfectivo;
     }
 
-    let aceptada = false;
-    for (let intento = 0; intento < REDUCCIONES_PESO; intento++) {
-      const candidato = actual.map((p, i) => {
-        if (!afectado[i]) return p;
-        const anterior = puntoEn(actual, i - 1);
-        const siguiente = puntoEn(actual, i + 1);
-        return [
-          p[0] + ((anterior[0] + siguiente[0]) / 2 - p[0]) * peso,
-          p[1] + ((anterior[1] + siguiente[1]) / 2 - p[1]) * peso,
-        ] as Punto;
-      });
-      const candidatoRemuestreado = remuestrear(candidato, paso_m);
-      if (radioMinimo(candidatoRemuestreado) > minimo + 1e-12) {
-        actual = candidatoRemuestreado;
-        aceptada = true;
-        break;
-      }
-      peso /= 2;
-    }
-    if (!aceptada) break;
+    recorrido += tramo;
   }
-  return actual;
+
+  return salida;
+}
+
+function copiar(puntos: readonly Punto[]): Punto[] {
+  return puntos.map(([x, z]): Punto => [x, z]);
 }
 
 /**
- * Tangente unitaria en cada punto del eje, por diferencia central de sus
- * vecinos. Es el criterio de normal de los bordes: el borde se aparta del eje
- * en la perpendicular a esa tangente, sin compensar el ángulo entre tramos, así
- * que el ancho es exacto en tramos rectos y apenas menor en las curvas.
+ * Sube el radio mínimo del eje por relajación: cada punto cuya curva con sus
+ * vecinos es más cerrada que el objetivo se corre hacia el punto medio de esos
+ * vecinos.
+ *
+ * Este método y no otro: es determinista (barridos en orden fijo, sin azar), no
+ * mueve la geometría más de lo necesario (solo los puntos que incumplen, y de a
+ * poco) y no recorta esquinas ni reparametriza la curva, así que el sentido de
+ * marcha y la forma general del circuito se conservan. Las alternativas que se
+ * probaron (empujar cada punto fuera del círculo osculador, recortar esquinas
+ * con Chaikin, o pasar un filtro gaussiano) o explotan el largo del circuito o
+ * colapsan las curvas cerradas en un punto.
+ *
+ * El punto 0 no se mueve: el eje arranca en el primer punto del trazo y así el
+ * corte de meta queda en el mismo lugar físico en todas las cargas (FR-005).
+ *
+ * Devuelve `null` si el circuito se encoge tanto que la relajación lo está
+ * colapsando: ahí la relajación no sirve y hay que agrandar el circuito.
  */
-function tangentesUnitarias(eje: readonly Punto[]): Punto[] {
-  return eje.map((_, i) => {
-    const anterior = puntoEn(eje, i - 1);
-    const siguiente = puntoEn(eje, i + 1);
-    const dx = siguiente[0] - anterior[0];
-    const dz = siguiente[1] - anterior[1];
-    const largo = Math.hypot(dx, dz);
-    if (largo < 1e-12) return [0, 1] as Punto;
-    return [dx / largo, dz / largo] as Punto;
-  });
+function relajarRadio(puntos: readonly Punto[], radio: number): Punto[] | null {
+  const n = puntos.length;
+  let actual = copiar(puntos);
+  const largoInicial = longitud(actual);
+
+  for (let barrido = 0; barrido < MAX_BARRIDOS_RELAJADO; barrido += 1) {
+    if (radioMinimo(actual) >= radio) return actual;
+
+    const siguiente = copiar(actual);
+    let movio = false;
+
+    for (let i = 1; i < n; i += 1) {
+      const a = actual[(i - 1 + n) % n];
+      const b = actual[i];
+      const c = actual[(i + 1) % n];
+      if (a === undefined || b === undefined || c === undefined) continue;
+      if (radioLocal(a, b, c) >= radio) continue;
+
+      const medioX = (a[0] + c[0]) / 2;
+      const medioZ = (a[1] + c[1]) / 2;
+      siguiente[i] = [
+        b[0] + PESO_RELAJADO * (medioX - b[0]),
+        b[1] + PESO_RELAJADO * (medioZ - b[1]),
+      ];
+      movio = true;
+    }
+
+    if (!movio) break;
+    actual = siguiente;
+    if (longitud(actual) < PISO_LONGITUD_RELAJADO * largoInicial) return null;
+  }
+
+  return radioMinimo(actual) >= radio ? actual : null;
+}
+
+/** Agranda el circuito desde su centroide: es una semejanza, multiplica todo radio por `factor`. */
+function escalarDesdeCentroide(puntos: readonly Punto[], factor: number): Punto[] {
+  const n = puntos.length;
+  let sumaX = 0;
+  let sumaZ = 0;
+  for (const [x, z] of puntos) {
+    sumaX += x;
+    sumaZ += z;
+  }
+  const centroX = sumaX / n;
+  const centroZ = sumaZ / n;
+
+  return puntos.map(([x, z]): Punto => [
+    centroX + factor * (x - centroX),
+    centroZ + factor * (z - centroZ),
+  ]);
 }
 
 /**
- * Borde desplazado `desplazamiento_m` del eje: `lado` +1 es la izquierda del
- * sentido de marcha (normal `(-tz, tx)`, es decir, la tangente girada 90° en
- * sentido antihorario) y -1 la derecha.
+ * Del trazo crudo al eje con el radio mínimo garantizado.
+ *
+ * Una vuelta completa es: muestrear el Catmull-Rom, remuestrear a paso fijo y
+ * mirar el radio. Si entra, listo. Si no, se relaja el eje, que es lo que menos
+ * deforma. Si aun así no entra, el circuito es más chico que dos veces el radio
+ * pedido y no hay forma de cumplirlo sin agrandarlo: se agranda el trazo desde
+ * su centroide (una semejanza, así que no cambia la forma ni el sentido de
+ * marcha) y se rehace la vuelta entera. Repetir el muestreo después de agrandar
+ * es lo que evita el círculo vicioso de agrandar y volver a perder radio en el
+ * remuestreo.
+ *
+ * Al final el eje se traslada rígido para que arranque exactamente en el primer
+ * punto del trazo. Una traslación no cambia ningún radio ni el sentido de
+ * marcha, y deja el corte de meta en el mismo lugar físico que el trazo crudo:
+ * `meta_m` se mide desde el punto 0 del archivo.
  */
-function bordeDelEje(
-  eje: readonly Punto[],
-  tangentes: readonly Punto[],
-  desplazamiento_m: number,
-  lado: 1 | -1,
+function ejeConRadioMinimo(
+  trazo: readonly Punto[],
+  parametros: ParametrosCorreccion,
+  paso: number,
 ): Punto[] {
-  return eje.map((p, i) => {
-    const tangente = tangentes[i] as Punto;
-    return [
-      p[0] - tangente[1] * desplazamiento_m * lado,
-      p[1] + tangente[0] * desplazamiento_m * lado,
-    ] as Punto;
-  });
-}
+  const objetivo = parametros.radioMinimo_m * MARGEN_RADIO;
+  const pasoDenso = paso / SUBMUESTRAS_POR_PASO;
+  let control = copiar(trazo);
 
-/** Signo del área barrida por el giro `a → b → c`; 0 si los tres puntos son colineales. */
-function orientacion(a: Punto, b: Punto, c: Punto): number {
-  const valor = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  if (Math.abs(valor) < 1e-12) return 0;
-  return valor > 0 ? 1 : -1;
-}
+  const anclar = (eje: readonly Punto[]): Punto[] => {
+    const inicio = eje[0];
+    const ancla = trazo[0];
+    if (inicio === undefined || ancla === undefined) return copiar(eje);
+    const dx = ancla[0] - inicio[0];
+    const dz = ancla[1] - inicio[1];
+    return eje.map(([x, z]): Punto => [x + dx, z + dz]);
+  };
 
-/** `true` si los segmentos `p1p2` y `p3p4` se cruzan en un punto interior de ambos. */
-function seCruzan(p1: Punto, p2: Punto, p3: Punto, p4: Punto): boolean {
-  const o1 = orientacion(p1, p2, p3);
-  const o2 = orientacion(p1, p2, p4);
-  const o3 = orientacion(p3, p4, p1);
-  const o4 = orientacion(p3, p4, p2);
-  if (o1 === 0 || o2 === 0 || o3 === 0 || o4 === 0) return false;
-  return o1 !== o2 && o3 !== o4;
+  for (let vuelta = 0; vuelta < MAX_VUELTAS_RADIO; vuelta += 1) {
+    const eje = remuestrear(
+      muestrearCatmullRom(control, parametros.tensionCatmullRom, pasoDenso),
+      paso,
+    );
+    if (radioMinimo(eje) >= parametros.radioMinimo_m) return anclar(eje);
+
+    const relajado = relajarRadio(eje, objetivo);
+    if (relajado !== null) {
+      const corregido = remuestrear(relajado, paso);
+      if (radioMinimo(corregido) >= parametros.radioMinimo_m) return anclar(corregido);
+    }
+
+    control = escalarDesdeCentroide(control, Math.max(1.05, objetivo / radioMinimo(eje)));
+  }
+
+  // Si ni agrandando entró (no debería pasar: agrandar multiplica el radio),
+  // se devuelve el último eje agrandado lo justo para cumplir el criterio.
+  const eje = remuestrear(muestrearCatmullRom(control, parametros.tensionCatmullRom, pasoDenso), paso);
+  return anclar(escalarDesdeCentroide(eje, objetivo / radioMinimo(eje)));
 }
 
 /**
- * `true` si la polilínea cerrada se cruza a sí misma en tramos no contiguos.
+ * Bordes izquierdo y derecho del eje, desplazados medio ancho a cada lado.
  *
- * Mide el borde contra sí mismo, no la cercanía entre tramos distintos del eje:
- * dos tramos paralelos a menos de un ancho no son un borde plegado, son una
- * horquilla con el ancho real de la pista.
+ * El normal se toma con la diferencia central entre los vecinos
+ * (`eje[i+1] - eje[i-1]`), no con el segmento anterior: así el borde no hace
+ * escalón al pasar por un vértice del eje y no se abre en las curvas. Es
+ * determinista y simétrico, y deja los dos bordes separados exactamente el
+ * ancho en los tramos rectos.
  */
-function seAutointersecta(polilinea: readonly Punto[]): boolean {
-  const n = polilinea.length;
-  if (n < 4) return false;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
-      if (seCruzan(puntoEn(polilinea, i), puntoEn(polilinea, i + 1), puntoEn(polilinea, j), puntoEn(polilinea, j + 1))) {
-        return true;
-      }
+function desplazarBordes(
+  eje: readonly Punto[],
+  medioAncho: number,
+): { izquierdo: Punto[]; derecho: Punto[] } {
+  const n = eje.length;
+  const izquierdo: Punto[] = [];
+  const derecho: Punto[] = [];
+
+  for (let i = 0; i < n; i += 1) {
+    const anterior = eje[(i - 1 + n) % n];
+    const siguiente = eje[(i + 1) % n];
+    const punto = eje[i];
+    if (anterior === undefined || siguiente === undefined || punto === undefined) continue;
+
+    let dx = siguiente[0] - anterior[0];
+    let dz = siguiente[1] - anterior[1];
+    let largo = Math.hypot(dx, dz);
+
+    if (largo <= 0) {
+      dx = punto[0] - anterior[0];
+      dz = punto[1] - anterior[1];
+      largo = Math.hypot(dx, dz);
+    }
+    if (largo <= 0) {
+      izquierdo.push([punto[0], punto[1]]);
+      derecho.push([punto[0], punto[1]]);
+      continue;
+    }
+
+    // Normal izquierda del sentido de marcha: rotar (dx, dz) un cuarto de vuelta.
+    const normalX = -dz / largo;
+    const normalZ = dx / largo;
+
+    izquierdo.push([punto[0] + medioAncho * normalX, punto[1] + medioAncho * normalZ]);
+    derecho.push([punto[0] - medioAncho * normalX, punto[1] - medioAncho * normalZ]);
+  }
+
+  return { izquierdo, derecho };
+}
+
+/** Distancia acumulada de cada punto del eje, y la longitud con el segmento de cierre. */
+function acumular(eje: readonly Punto[]): { s: number[]; longitud_m: number } {
+  const s: number[] = [0];
+  let total = 0;
+
+  for (let i = 0; i < eje.length; i += 1) {
+    const a = eje[i];
+    const b = eje[(i + 1) % eje.length];
+    if (a === undefined || b === undefined) continue;
+    total += distancia(a, b);
+    s.push(total);
+  }
+
+  return { s: s.slice(0, eje.length), longitud_m: total };
+}
+
+function orientacion(puntos: readonly Punto[]): number {
+  let dobleArea = 0;
+  for (let i = 0; i < puntos.length; i += 1) {
+    const a = puntos[i];
+    const b = puntos[(i + 1) % puntos.length];
+    if (a === undefined || b === undefined) continue;
+    dobleArea += a[0] * b[1] - b[0] * a[1];
+  }
+
+  return dobleArea / 2;
+}
+
+function seCruzan(p1: Punto, p2: Punto, p3: Punto, p4: Punto): boolean {
+  const orientar = (a: Punto, b: Punto, c: Punto): number =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+  const d1 = orientar(p3, p4, p1);
+  const d2 = orientar(p3, p4, p2);
+  const d3 = orientar(p1, p2, p3);
+  const d4 = orientar(p1, p2, p4);
+
+  return (d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0) && d1 !== 0 && d2 !== 0 && d3 !== 0 && d4 !== 0;
+}
+
+/**
+ * `true` si el borde se cruza consigo mismo.
+ *
+ * Solo cuenta el cruce propio: se saltean los segmentos que comparten un punto
+ * (vecinos) y los puntos con la misma coordenada. Dos tramos del borde que se
+ * acercan sin cruzarse no son un pliegue; un cruce sí: ahí el borde se da vuelta
+ * sobre sí mismo.
+ */
+function bordePlegado(borde: readonly Punto[]): boolean {
+  const n = borde.length;
+
+  for (let i = 0; i < n; i += 1) {
+    const a = borde[i];
+    const b = borde[(i + 1) % n];
+    if (a === undefined || b === undefined) continue;
+
+    for (let j = i + 1; j < n; j += 1) {
+      if ((j + 1) % n === i || (i + 1) % n === j) continue;
+      const c = borde[j];
+      const d = borde[(j + 1) % n];
+      if (c === undefined || d === undefined) continue;
+      if (seCruzan(a, b, c, d)) return true;
     }
   }
-  return false;
-}
 
-/**
- * `true` si algún tramo del borde retrocede respecto del eje: el borde dobla
- * hacia atrás sobre el sentido de marcha.
- *
- * Es la firma de un borde interno plegado cuando la curva del eje es más
- * cerrada que el medio ancho: el desplazamiento supera el radio de la curva y
- * el borde cruza al otro lado del centro. No confunde una horquilla (dos tramos
- * cercanos con curvatura propia sana) con un plegado.
- */
-function retrocedeElBorde(eje: readonly Punto[], borde: readonly Punto[]): boolean {
-  for (let i = 0; i < eje.length; i++) {
-    const ejeAx = puntoEn(eje, i + 1)[0] - puntoEn(eje, i)[0];
-    const ejeAz = puntoEn(eje, i + 1)[1] - puntoEn(eje, i)[1];
-    const bordeBx = puntoEn(borde, i + 1)[0] - puntoEn(borde, i)[0];
-    const bordeBz = puntoEn(borde, i + 1)[1] - puntoEn(borde, i)[1];
-    if (ejeAx * bordeBx + ejeAz * bordeBz <= 0) return true;
-  }
   return false;
 }
 
@@ -286,24 +420,39 @@ export function corregirTrazo(
   ancho_m: number,
   parametros: ParametrosCorreccion,
 ): GeometriaCorregida {
-  const eje = abrirCurvas(
-    remuestrear(muestrearCatmullRom(trazo, parametros.tensionCatmullRom), parametros.pasoRemuestreo_m),
-    parametros.radioMinimo_m,
-    parametros.pasoRemuestreo_m,
-  );
-
-  const s: number[] = [0];
-  for (let i = 0; i < eje.length; i++) {
-    s.push((s[i] as number) + distancia(puntoEn(eje, i), puntoEn(eje, i + 1)));
+  if (trazo.length < 3) {
+    throw new ErrorPista(
+      "pocos-puntos",
+      `El trazo necesita al menos 3 puntos para cerrar un circuito; llegaron ${String(trazo.length)}.`,
+    );
   }
-  const longitud_m = s.pop() as number;
+  if (!Number.isFinite(ancho_m) || ancho_m <= 0) {
+    throw new ErrorPista(
+      "ancho-invalido",
+      `El ancho tiene que ser un número de metros mayor que 0; llegó ${String(ancho_m)}.`,
+    );
+  }
+  if (!Number.isFinite(parametros.pasoRemuestreo_m) || parametros.pasoRemuestreo_m <= 0) {
+    throw new ErrorPista(
+      "formato",
+      `El paso de remuestreo tiene que ser mayor que 0; llegó ${String(parametros.pasoRemuestreo_m)}.`,
+    );
+  }
+  if (!Number.isFinite(parametros.radioMinimo_m) || parametros.radioMinimo_m < 0) {
+    throw new ErrorPista(
+      "formato",
+      `El radio mínimo tiene que ser un número mayor o igual a 0; llegó ${String(parametros.radioMinimo_m)}.`,
+    );
+  }
 
-  const tangentes = tangentesUnitarias(eje);
-  const medioAncho = ancho_m / 2;
-  const bordes = {
-    izquierdo: bordeDelEje(eje, tangentes, medioAncho, 1),
-    derecho: bordeDelEje(eje, tangentes, medioAncho, -1),
-  };
+  const paso = parametros.pasoRemuestreo_m;
+  const eje = ejeConRadioMinimo(trazo, parametros, paso);
+  const bordes = desplazarBordes(eje, ancho_m / 2);
+  const { s, longitud_m } = acumular(eje);
+
+  // El borde interno es el de adentro de la vuelta: con el eje en sentido
+  // horario (área firmada negativa) el interior queda a la derecha.
+  const interior = orientacion(eje) < 0 ? bordes.derecho : bordes.izquierdo;
 
   return {
     eje,
@@ -312,11 +461,7 @@ export function corregirTrazo(
     bordes,
     diagnostico: {
       radioMinimo_m: radioMinimo(eje),
-      plegado:
-        seAutointersecta(bordes.izquierdo) ||
-        seAutointersecta(bordes.derecho) ||
-        retrocedeElBorde(eje, bordes.izquierdo) ||
-        retrocedeElBorde(eje, bordes.derecho),
+      plegado: bordePlegado(interior),
     },
   };
 }
