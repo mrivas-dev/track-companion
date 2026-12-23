@@ -518,6 +518,82 @@ describe("construirTrazado: parámetros explícitos", () => {
   });
 });
 
+describe("el módulo de geometría es el único que corrige (FR-004)", () => {
+  const DIRECTORIO_SRC = join(DIRECTORIO_DATOS, "../src");
+
+  /** Todos los `.ts` de `src/`, con su ruta relativa a `src/`. */
+  function archivosDeSrc(directorio = DIRECTORIO_SRC, prefijo = ""): { archivo: string; codigo: string }[] {
+    const salida: { archivo: string; codigo: string }[] = [];
+
+    for (const entrada of readdirSync(directorio, { withFileTypes: true })) {
+      const relativa = prefijo === "" ? entrada.name : `${prefijo}/${entrada.name}`;
+      if (entrada.isDirectory()) {
+        salida.push(...archivosDeSrc(join(directorio, entrada.name), relativa));
+      } else if (entrada.name.endsWith(".ts")) {
+        salida.push({ archivo: relativa, codigo: readFileSync(join(directorio, entrada.name), "utf8") });
+      }
+    }
+
+    return salida;
+  }
+
+  const fueraDelModulo = archivosDeSrc().filter(
+    ({ archivo }) => !archivo.startsWith("geometria/"),
+  );
+
+  it("encuentra los archivos de fuera del módulo, para que el chequeo no pase por vacío", () => {
+    // Se exige que estén los conocidos, no una lista exacta: agregar un archivo
+    // nuevo a `src/` no tiene que romper este test, pero vaciar la carpeta sí.
+    expect(fueraDelModulo.map(({ archivo }) => archivo).sort()).toEqual(
+      expect.arrayContaining(["plano/dibujo.ts", "plano/main.ts", "plano/proyeccion.ts"]),
+    );
+  });
+
+  it("ningún archivo de fuera del módulo importa los tipos por dentro: se entra por index.js", () => {
+    // Importar `tipos.js` desde afuera es el primer paso de una copia divergente:
+    // el consumidor se ata a las piezas internas en vez de al contrato (FR-004).
+    const infractores = fueraDelModulo
+      .filter(({ codigo }) => /from\s+"[^"]*tipos\.js"/.test(codigo))
+      .map(({ archivo }) => archivo);
+
+    expect(infractores).toEqual([]);
+  });
+
+  it("ningún archivo de fuera del módulo duplica la API de geometría", () => {
+    // Una copia de la corrección en `src/plano/` (el lugar natural: el canvas)
+    // pasaría todos los demás tests y rompería el ranking de ADR 0004/0005.
+    const api = [
+      "corregirTrazo",
+      "marcarMetaYSectores",
+      "calcularVersionTrazado",
+      "validarArchivoPista",
+      "construirTrazado",
+    ];
+    const declaraAlguno = (codigo: string, nombre: string): boolean =>
+      new RegExp(`export\\s+(?:async\\s+)?(?:function|const|let|var|class)\\s+${nombre}\\b`).test(
+        codigo,
+      ) || new RegExp(`export\\s*\\{[^}]*\\b${nombre}\\b`).test(codigo);
+
+    const infractores = fueraDelModulo
+      .filter(({ codigo }) => api.some((nombre) => declaraAlguno(codigo, nombre)))
+      .map(({ archivo }) => archivo);
+
+    expect(infractores).toEqual([]);
+  });
+
+  it("el módulo es el único lugar de src/ que define la corrección y el remuestreo", () => {
+    // Además de la API, los detalles del algoritmo (los parámetros que mueven la
+    // geometría) no pueden vivir afuera: dos copias con otra constante es
+    // exactamente lo que el verificador hizo sobrevivir a los 134 tests.
+    const detalles = ["PESO_RELAJADO", "SUBMUESTRAS_POR_PASO", "MARGEN_RADIO", "PESO_CORTE"];
+    const infractores = fueraDelModulo
+      .filter(({ codigo }) => detalles.some((nombre) => new RegExp(`\\b${nombre}\\b`).test(codigo)))
+      .map(({ archivo }) => archivo);
+
+    expect(infractores).toEqual([]);
+  });
+});
+
 describe("el módulo de geometría corre en Node y en el navegador", () => {
   const DIRECTORIO_GEOMETRIA = join(DIRECTORIO_DATOS, "../src/geometria");
 
