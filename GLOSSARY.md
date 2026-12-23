@@ -12,6 +12,10 @@ _Avoid_: Jugador, usuario (cuando se habla de quien compite)
 Piloto que además tiene una inscripción a un evento. La inscripción es un dato opcional de la vuelta, no un requisito para competir.
 _Avoid_: Usar "inscripto" para cualquier persona que juega
 
+**Visitante**:
+Quien juega sin sesión. Juega en modo práctica: no guarda vueltas ni entra al ranking.
+_Avoid_: Invitado, anónimo
+
 ## Pista y eventos
 
 **Pista**:
@@ -47,6 +51,10 @@ _Avoid_: Track day (en código y datos), fecha, sesión
 **Vuelta**:
 Una vuelta completa de un piloto a una pista, cronometrada de meta a meta, con sus tiempos de sector y su telemetría.
 _Avoid_: Intento, lap (en textos de producto)
+
+**Tanda**:
+Las vueltas seguidas desde que la moto aparece en la posición de salida hasta que el piloto reinicia o deja de jugar.
+_Avoid_: Sesión (se confunde con la sesión de login), stint
 
 **Meta**:
 La línea del trazado donde termina una vuelta y empieza la siguiente.
@@ -89,5 +97,5 @@ La mejor vuelta personal de un piloto que está en el top 10 del ranking. Hay co
 _Avoid_: Vuelta top, vuelta pública
 
 **Fantasma**:
-La reproducción de una vuelta, superpuesta a la vuelta en curso del piloto. Puede ser una vuelta destacada o la mejor vuelta personal del propio piloto, que solo ve él.
+La reproducción de una vuelta, superpuesta a la vuelta en curso del piloto. Puede ser una vuelta destacada, o la mejor vuelta propia (la mejor vuelta personal del piloto o, para un visitante, su mejor vuelta de la tanda), que solo ve quien la corrió.
 _Avoid_: Ghost, replay
