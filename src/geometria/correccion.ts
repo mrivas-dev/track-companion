@@ -384,15 +384,41 @@ function seCruzan(p1: Punto, p2: Punto, p3: Punto, p4: Punto): boolean {
 }
 
 /**
- * `true` si el borde se cruza consigo mismo.
+ * `true` si el borde se pliega sobre sí mismo.
  *
- * Solo cuenta el cruce propio: se saltean los segmentos que comparten un punto
- * (vecinos) y los puntos con la misma coordenada. Dos tramos del borde que se
- * acercan sin cruzarse no son un pliegue; un cruce sí: ahí el borde se da vuelta
- * sobre sí mismo.
+ * Dos señales, las dos sobre el borde interno:
+ *
+ * - **Autointersección**: dos tramos no vecinos del borde se cruzan. Ahí el
+ *   borde se da vuelta y encierra un lazo.
+ * - **Retroceso**: un tramo del borde va en sentido contrario al tramo del eje
+ *   que le corresponde (`producto punto < 0`). Pasa cuando el radio local del
+ *   eje es menor que el medio ancho: desplazar hacia adentro más que el radio
+ *   hace que el borde se dé vuelta en punta. No siempre deja un cruce discreto,
+ *   así que medir solo cruces se perdería la mayoría de los pliegues.
+ *
+ * Lo que **no** cuenta: dos tramos del borde que se acercan sin cruzarse ni
+ * retroceder. En la horquilla del cierre de la pista 1 el eje pasa a 5,9 m y los
+ * bordes de 6 m se tocan, pero cada borde sigue yendo para adelante: eso es el
+ * ancho real de la pista, no un pliegue.
  */
-function bordePlegado(borde: readonly Punto[]): boolean {
+function bordePlegado(eje: readonly Punto[], borde: readonly Punto[]): boolean {
   const n = borde.length;
+
+  for (let i = 0; i < n; i += 1) {
+    const ejeA = eje[i];
+    const ejeB = eje[(i + 1) % n];
+    const bordeA = borde[i];
+    const bordeB = borde[(i + 1) % n];
+    if (ejeA === undefined || ejeB === undefined || bordeA === undefined || bordeB === undefined) {
+      continue;
+    }
+
+    const avanceEjeX = ejeB[0] - ejeA[0];
+    const avanceEjeZ = ejeB[1] - ejeA[1];
+    const avanceBordeX = bordeB[0] - bordeA[0];
+    const avanceBordeZ = bordeB[1] - bordeA[1];
+    if (avanceEjeX * avanceBordeX + avanceEjeZ * avanceBordeZ < 0) return true;
+  }
 
   for (let i = 0; i < n; i += 1) {
     const a = borde[i];
@@ -461,7 +487,7 @@ export function corregirTrazo(
     bordes,
     diagnostico: {
       radioMinimo_m: radioMinimo(eje),
-      plegado: bordePlegado(interior),
+      plegado: bordePlegado(eje, interior),
     },
   };
 }

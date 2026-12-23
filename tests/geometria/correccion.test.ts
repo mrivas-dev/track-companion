@@ -279,6 +279,35 @@ describe("el diagnóstico de plegado mira el borde interno contra sí mismo", ()
 
     expect(diagnostico.plegado).toBe(true);
   });
+
+  it("marca plegado en un circuito más chico que el medio ancho", () => {
+    // Círculo de 4 m con 12 m de ancho: el borde interno no puede existir sin
+    // darse vuelta, por más que se suavice el eje.
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 1 };
+    const { diagnostico } = corregirTrazo(circulo(4, 24), 12, parametros);
+
+    expect(diagnostico.plegado).toBe(true);
+  });
+
+  it("no marca plegado en un circuito con curvas más abiertas que el medio ancho", () => {
+    // Mismo círculo pero de 12 m de radio con 12 m de ancho: el borde interno
+    // se queda justo en el centro, sin darse vuelta.
+    const { diagnostico } = corregirTrazo(circulo(12, 32), 12, PARAMETROS_POR_DEFECTO);
+
+    expect(diagnostico.plegado).toBe(false);
+  });
+
+  it("no marca plegado en un cuadrado, cuyas esquinas se redondean al corregir", () => {
+    const cuadrado: Punto[] = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ];
+    const { diagnostico } = corregirTrazo(cuadrado, 12, PARAMETROS_POR_DEFECTO);
+
+    expect(diagnostico.plegado).toBe(false);
+  });
 });
 
 describe("corregirTrazo es determinista", () => {
