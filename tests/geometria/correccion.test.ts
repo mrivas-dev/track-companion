@@ -215,6 +215,63 @@ function separacionMinimaDelEje(eje: readonly Punto[], saltoMinimo: number): num
   return minimo;
 }
 
+/**
+ * Área con signo de la polilínea cerrada (fórmula del zapatero). El signo dice
+ * el sentido de giro: negativo es horario visto con el norte arriba.
+ */
+function areaConSigno(puntos: readonly Punto[]): number {
+  let doble = 0;
+  for (let i = 0; i < puntos.length; i += 1) {
+    const a = puntos[i]!;
+    const b = puntos[(i + 1) % puntos.length]!;
+    doble += a[0] * b[1] - b[0] * a[1];
+  }
+  return doble / 2;
+}
+
+/** Cuántos pares de tramos no vecinos de la polilínea se cruzan. */
+function crucesDelBorde(borde: readonly Punto[]): number {
+  const orientacion = (a: Punto, b: Punto, c: Punto): number => {
+    const valor = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return Math.abs(valor) < 1e-12 ? 0 : valor > 0 ? 1 : -1;
+  };
+  const seCruzan = (p1: Punto, p2: Punto, p3: Punto, p4: Punto): boolean => {
+    const o1 = orientacion(p1, p2, p3);
+    const o2 = orientacion(p1, p2, p4);
+    const o3 = orientacion(p3, p4, p1);
+    const o4 = orientacion(p3, p4, p2);
+    if (o1 === 0 || o2 === 0 || o3 === 0 || o4 === 0) return false;
+    return o1 !== o2 && o3 !== o4;
+  };
+
+  const n = borde.length;
+  let cruces = 0;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      if ((j + 1) % n === i || (i + 1) % n === j) continue;
+      if (seCruzan(borde[i]!, borde[(i + 1) % n]!, borde[j]!, borde[(j + 1) % n]!)) cruces += 1;
+    }
+  }
+  return cruces;
+}
+
+/** Cuántos tramos del borde van en contra de su tramo del eje (producto punto < 0). */
+function retrocesosDelBorde(eje: readonly Punto[], borde: readonly Punto[]): number {
+  const n = borde.length;
+  let retrocesos = 0;
+  for (let i = 0; i < n; i += 1) {
+    const ejeA = eje[i]!;
+    const ejeB = eje[(i + 1) % n]!;
+    const bordeA = borde[i]!;
+    const bordeB = borde[(i + 1) % n]!;
+    const producto =
+      (ejeB[0] - ejeA[0]) * (bordeB[0] - bordeA[0]) +
+      (ejeB[1] - ejeA[1]) * (bordeB[1] - bordeA[1]);
+    if (producto < 0) retrocesos += 1;
+  }
+  return retrocesos;
+}
+
 describe("corregirTrazo lleva el radio mínimo al valor pedido", () => {
   it("abre la curva de 8,05 m del punto 65 de la pista 1 hasta 10 m", () => {
     const { eje, diagnostico } = corregirTrazo(
@@ -271,12 +328,39 @@ describe("el diagnóstico de plegado mira el borde interno contra sí mismo", ()
     expect(diagnostico.plegado).toBe(false);
   });
 
-  it("marca plegado cuando el borde interno sí se cruza", () => {
+  it("marca plegado por retroceso con una curva más cerrada que el medio ancho", () => {
     // Sin radio mínimo, la curva de 8,05 m deja el borde interno con radio
-    // negativo: se da vuelta sobre sí mismo.
+    // negativo: se da vuelta sobre sí mismo. Este caso dispara retroceso (y
+    // además cruce); la rama de cruce sola se prueba aparte.
     const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 0 };
     const { diagnostico } = corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, parametros);
 
+    expect(diagnostico.plegado).toBe(true);
+  });
+
+  it("marca plegado cuando el borde interno se cruza sin retroceder", () => {
+    // "U" de brazos a 3 m con 12 m de ancho: el borde interno de un brazo cruza
+    // el del otro, pero cada tramo del borde sigue yendo para adelante respecto
+    // de su tramo del eje. Es la única señal que lo delata: si la detección de
+    // cruces se rompe, este test es el que se entera.
+    const u: Punto[] = [
+      [0, 0],
+      [0, 50],
+      [50, 50],
+      [50, 3],
+      [3, 3],
+      [3, 47],
+      [47, 47],
+      [47, 6],
+    ];
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 1 };
+    const { eje, bordes, diagnostico } = corregirTrazo(u, 12, parametros);
+
+    // El borde interno es el de adentro: con el eje en sentido horario, el derecho.
+    const bordeInterno = areaConSigno(eje) < 0 ? bordes.derecho : bordes.izquierdo;
+
+    expect(crucesDelBorde(bordeInterno)).toBeGreaterThan(0);
+    expect(retrocesosDelBorde(eje, bordeInterno)).toBe(0);
     expect(diagnostico.plegado).toBe(true);
   });
 
