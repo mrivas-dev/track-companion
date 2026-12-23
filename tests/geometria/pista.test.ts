@@ -501,6 +501,51 @@ describe("construirTrazado: es la única puerta de entrada (FR-001, casos borde 
   });
 });
 
+describe("construirTrazado: cambiar el algoritmo cambia la versión en todas las pistas (SC-003)", () => {
+  /** Un segundo trazo, distinto del kartódromo: cuadrado de 100 × 100 m. */
+  const OTRA_PISTA: ArchivoPista = {
+    id: "cuadrado-100",
+    nombre: "Cuadrado de 100 m",
+    longitud_m: 400,
+    ancho_m: 12,
+    centerline: [
+      [0, 0],
+      [50, 0],
+      [100, 0],
+      [100, 50],
+      [100, 100],
+      [50, 100],
+      [0, 100],
+      [0, 50],
+    ],
+    meta_m: 100,
+  };
+
+  it.each([
+    ["data/pista-1.json", () => leerArchivoPista(), "v2-e3a47b45"],
+    ["un segundo trazo", () => OTRA_PISTA, "v2-a2f5a355"],
+  ])("subir versionAlgoritmo cambia la versión de %s", (_caso, leer, versionVigente) => {
+    const archivo = leer();
+    const vigente = construirTrazado(archivo);
+    const anterior = construirTrazado(archivo, { ...PARAMETROS_POR_DEFECTO, versionAlgoritmo: "1" });
+
+    // El archivo no se toca: solo cambia el algoritmo.
+    expect(vigente.version).toBe(versionVigente);
+    expect(vigente.version).not.toBe(anterior.version);
+    expect(vigente.version.startsWith("v2-")).toBe(true);
+    expect(anterior.version.startsWith("v1-")).toBe(true);
+    // Y la geometría es la misma: lo que cambia es la etiqueta.
+    expect(vigente.eje).toEqual(anterior.eje);
+  });
+
+  it("dos trazos distintos no comparten versión bajo el mismo algoritmo", () => {
+    const primera = construirTrazado(leerArchivoPista());
+    const segunda = construirTrazado(OTRA_PISTA);
+
+    expect(primera.version).not.toBe(segunda.version);
+  });
+});
+
 describe("construirTrazado: parámetros explícitos", () => {
   it("usa los parámetros por defecto si no se le pasan y los respeta si se le pasan", () => {
     const archivo = leerArchivoPista();
