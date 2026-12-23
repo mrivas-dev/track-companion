@@ -48,6 +48,18 @@ _Avoid_: Track day (en código y datos), fecha, sesión
 Una vuelta completa de un piloto a una pista, cronometrada de meta a meta, con sus tiempos de sector y su telemetría.
 _Avoid_: Intento, lap (en textos de producto)
 
+**Meta**:
+La línea del trazado donde termina una vuelta y empieza la siguiente.
+_Avoid_: Largada, línea de salida
+
+**Sector**:
+Uno de los tres tramos de igual largo en que se divide el trazado, empezando en la meta.
+_Avoid_: Parcial, split (para el tramo; "tiempo de sector" es el tiempo en ese tramo)
+
+**Vuelta de salida**:
+El recorrido sin cronometrar desde la posición de salida hasta el primer cruce de meta. No es una vuelta.
+_Avoid_: Out lap, vuelta de calentamiento
+
 **Salida de pista**:
 Cada vez que la moto se va fuera del trazado y vuelve. Una vuelta puede tener varias, y cada una suma una penalización.
 _Avoid_: Off-track, despiste
@@ -77,5 +89,5 @@ La mejor vuelta personal de un piloto que está en el top 10 del ranking. Hay co
 _Avoid_: Vuelta top, vuelta pública
 
 **Fantasma**:
-La reproducción de una vuelta destacada, superpuesta a la vuelta en curso del piloto.
+La reproducción de una vuelta, superpuesta a la vuelta en curso del piloto. Puede ser una vuelta destacada o la mejor vuelta personal del propio piloto, que solo ve él.
 _Avoid_: Ghost, replay
