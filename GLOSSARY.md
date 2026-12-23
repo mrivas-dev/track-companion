@@ -65,7 +65,7 @@ El tiempo de vuelta más una penalización fija por cada salida de pista. En una
 _Avoid_: Tiempo penalizado, tiempo oficial
 
 **Mejor vuelta personal**:
-La vuelta más rápida de un piloto en una pista.
+La vuelta de menor tiempo corregido de un piloto en una pista. Es la que lo representa en el ranking.
 _Avoid_: Récord, PB
 
 **Ranking**:
