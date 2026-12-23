@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plano de la pista</title>
+    <link rel="stylesheet" href="/src/plano/plano.css" />
+  </head>
+  <body>
+    <header class="encabezado">
+      <div>
+        <h1 id="titulo-pista">Plano de la pista</h1>
+        <p class="subtitulo">
+          Vista cenital del <strong>trazado</strong>: el asfalto, la <strong>meta</strong>, los tres
+          <strong>sectores</strong> y la <strong>línea óptima</strong>.
+        </p>
+      </div>
+      <dl class="datos-pista">
+        <div>
+          <dt>Versión de trazado</dt>
+          <dd><span id="version-trazado" data-testid="version-trazado">—</span></dd>
+        </div>
+        <div>
+          <dt>Sentido de marcha</dt>
+          <dd>
+            <span class="flecha" aria-hidden="true">↻</span>
+            <span id="sentido-marcha">—</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Largo del trazado</dt>
+          <dd><span id="largo-trazado">—</span></dd>
+        </div>
+      </dl>
+    </header>
+
+    <main class="plano">
+      <figure class="lienzo">
+        <canvas
+          id="lienzo"
+          width="1100"
+          height="760"
+          role="img"
+          aria-label="Plano cenital del trazado con la meta, los tres sectores y la línea óptima"
+        ></canvas>
+        <figcaption class="referencias">
+          <span class="referencia"><span class="muestra muestra-asfalto" aria-hidden="true"></span>Asfalto (trazado)</span>
+          <span class="referencia"><span class="muestra muestra-meta" aria-hidden="true"></span>Meta</span>
+          <span class="referencia"><span class="muestra muestra-optima" aria-hidden="true"></span>Línea óptima</span>
+        </figcaption>
+      </figure>
+
+      <aside class="panel" aria-labelledby="titulo-panel">
+        <h2 id="titulo-panel">Datos del trazado</h2>
+
+        <label class="control-linea-optima">
+          <input type="checkbox" id="mostrar-linea-optima" checked />
+          Mostrar línea óptima
+        </label>
+
+        <section class="seccion" aria-labelledby="titulo-sectores">
+          <h3 id="titulo-sectores">Sectores</h3>
+          <ol id="lista-sectores" class="lista-sectores" aria-labelledby="titulo-sectores"></ol>
+        </section>
+
+        <section class="seccion" aria-labelledby="titulo-meta">
+          <h3 id="titulo-meta">Meta</h3>
+          <p class="dato-meta">
+            La <strong>meta</strong> está a <span id="meta-distancia">—</span> del inicio del trazado.
+          </p>
+        </section>
+      </aside>
+    </main>
+
+    <p id="aviso-carga" class="aviso-carga" role="alert" hidden></p>
+
+    <script type="module" src="/src/plano/main.ts"></script>
+  </body>
+</html>
