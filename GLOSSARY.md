@@ -49,23 +49,31 @@ Una vuelta completa de un piloto a una pista, cronometrada de meta a meta, con s
 _Avoid_: Intento, lap (en textos de producto)
 
 **Salida de pista**:
-Momento en que la moto queda fuera del trazado.
+Cada vez que la moto se va fuera del trazado y vuelve. Una vuelta puede tener varias, y cada una suma una penalización.
 _Avoid_: Off-track, despiste
 
 **Vuelta limpia**:
-Vuelta sin ninguna salida de pista. Una vuelta con al menos una salida de pista es una **vuelta no limpia**: sigue siendo una vuelta, pero compite en desventaja.
+Vuelta sin ninguna salida de pista. Una vuelta con al menos una salida de pista es una **vuelta no limpia**: sigue siendo una vuelta y puede competir, pero su tiempo corregido suma las penalizaciones.
 _Avoid_: Vuelta inválida (para una vuelta con salidas de pista; "rechazada" es solo la que no pasa la validación del servidor)
+
+**Tiempo de vuelta**:
+Lo que marca el cronómetro de meta a meta, sin penalizaciones.
+_Avoid_: Tiempo bruto, tiempo real
+
+**Tiempo corregido**:
+El tiempo de vuelta más una penalización fija por cada salida de pista. En una vuelta limpia, es igual al tiempo de vuelta. Es el tiempo con el que se compite.
+_Avoid_: Tiempo penalizado, tiempo oficial
 
 **Mejor vuelta personal**:
 La vuelta más rápida de un piloto en una pista.
 _Avoid_: Récord, PB
 
 **Ranking**:
-La clasificación de una pista: la mejor vuelta personal de cada piloto sobre la versión de trazado vigente, de la más rápida a la más lenta. Acumula todos los eventos de esa pista.
+La clasificación de una pista: la mejor vuelta personal de cada piloto sobre la versión de trazado vigente, ordenadas por tiempo corregido. Acumula todos los eventos de esa pista.
 _Avoid_: Leaderboard, tabla
 
 **Vuelta destacada**:
-La mejor vuelta personal de un piloto que está en el top 10 del ranking. Hay como máximo diez por pista, una por piloto.
+La mejor vuelta personal de un piloto que está en el top 10 del ranking. Hay como máximo diez por pista, una por piloto, y puede ser una vuelta no limpia.
 _Avoid_: Vuelta top, vuelta pública
 
 **Fantasma**:
