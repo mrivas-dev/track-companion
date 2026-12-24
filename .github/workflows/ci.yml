@@ -8,15 +8,9 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    env:
-      # track-companion uses Git SHA-256; default checkout init is SHA-1.
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: init.objectFormat
-      GIT_CONFIG_VALUE_0: sha256
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          # Branch ref (not commit SHA): SHA-256 repos make checkout treat a 64-char ref as a branch name.
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
 
       - uses: actions/setup-node@v4
