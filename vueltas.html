@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Guardar vueltas (demo spec 004)</title>
+    <link rel="stylesheet" href="/src/vueltas/vueltas.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Guardar y validar vueltas</h1>
+      <p id="pista-resumen" role="status">Cargando pista…</p>
+
+      <section aria-labelledby="sesion-titulo">
+        <h2 id="sesion-titulo">Sesión</h2>
+        <label>
+          <input type="radio" name="rol" value="piloto" checked />
+          Piloto (guarda vueltas)
+        </label>
+        <label>
+          <input type="radio" name="rol" value="visitante" />
+          Visitante (no persiste)
+        </label>
+      </section>
+
+      <section aria-labelledby="envio-titulo">
+        <h2 id="envio-titulo">Cerrar vuelta de prueba</h2>
+        <p>
+          Envía una vuelta sintética con telemetría a 20 Hz. El servidor recalcula salidas y tiempo
+          corregido.
+        </p>
+        <button type="button" id="btn-limpia">Vuelta limpia</button>
+        <button type="button" id="btn-excursion">Cliente 0 salidas, telemetría con salida</button>
+        <button type="button" id="btn-version-vieja">Versión de trazado vieja</button>
+      </section>
+
+      <section aria-labelledby="resultado-titulo">
+        <h2 id="resultado-titulo">Último resultado</h2>
+        <p id="resultado-mensaje" role="status">Aún no se envió ninguna vuelta.</p>
+        <dl id="resultado-detalles" hidden>
+          <div>
+            <dt>Salidas oficiales</dt>
+            <dd id="res-salidas">—</dd>
+          </div>
+          <div>
+            <dt>Tiempo corregido (ms)</dt>
+            <dd id="res-tiempo-corregido">—</dd>
+          </div>
+          <div>
+            <dt>¿Limpia?</dt>
+            <dd id="res-limpia">—</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="ranking-titulo">
+        <h2 id="ranking-titulo">Ranking (versión vigente)</h2>
+        <p id="ranking-version">—</p>
+        <ul id="ranking-lista"></ul>
+      </section>
+
+      <section aria-labelledby="historial-titulo">
+        <h2 id="historial-titulo">Historial del piloto demo</h2>
+        <ul id="historial-lista"></ul>
+      </section>
+    </main>
+    <script type="module" src="/src/vueltas/main.ts"></script>
+  </body>
+</html>
