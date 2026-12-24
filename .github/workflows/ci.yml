@@ -8,12 +8,16 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      # track-companion uses Git SHA-256; default checkout init is SHA-1.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.objectFormat
+      GIT_CONFIG_VALUE_0: sha256
     steps:
       - uses: actions/checkout@v4
         with:
           # PR merge refs can be missing on the first workflow run; head SHA is always present.
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
