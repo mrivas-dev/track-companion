@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # PR merge refs can be missing on the first workflow run; head SHA is always present.
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          # Branch ref (not commit SHA): SHA-256 repos make checkout treat a 64-char ref as a branch name.
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
