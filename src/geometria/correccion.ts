@@ -1,4 +1,4 @@
-import { ErrorPista } from "./tipos.js";
+import { ErrorPista, PARAMETROS_POR_DEFECTO } from "./tipos.js";
 import type { GeometriaCorregida, ParametrosCorreccion, Punto } from "./tipos.js";
 
 /**
@@ -22,6 +22,39 @@ const PESO_RELAJADO = 0.5;
 const PISO_LONGITUD_RELAJADO = 0.5;
 /** Tolerancia de las comparaciones de distancias acumuladas. */
 const EPSILON = 1e-9;
+
+/**
+ * Constantes internas que mueven la geometría aunque no estén en
+ * `ParametrosCorreccion`. Entran en la versión de trazado (ADR 0005).
+ */
+export function constantesCorreccionCanonicas(): string {
+  return [
+    `SUBMUESTRAS_POR_PASO:${SUBMUESTRAS_POR_PASO}`,
+    `MARGEN_RADIO:${MARGEN_RADIO}`,
+    `MAX_VUELTAS_RADIO:${MAX_VUELTAS_RADIO}`,
+    `MAX_BARRIDOS_RELAJADO:${MAX_BARRIDOS_RELAJADO}`,
+    `PESO_RELAJADO:${PESO_RELAJADO}`,
+    `PISO_LONGITUD_RELAJADO:${PISO_LONGITUD_RELAJADO}`,
+  ].join("\n");
+}
+
+/** Radio medio desde el centroide del trazo; sirve para saber si el circuito es más chico que el radio pedido. */
+function radioMedioDesdeCentroide(trazo: readonly Punto[]): number {
+  if (trazo.length === 0) return 0;
+  let cx = 0;
+  let cz = 0;
+  for (const [x, z] of trazo) {
+    cx += x;
+    cz += z;
+  }
+  cx /= trazo.length;
+  cz /= trazo.length;
+  let suma = 0;
+  for (const [x, z] of trazo) {
+    suma += Math.hypot(x - cx, z - cz);
+  }
+  return suma / trazo.length;
+}
 
 function distancia(a: Punto, b: Punto): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -285,13 +318,24 @@ function ejeConRadioMinimo(
       if (radioMinimo(corregido) >= parametros.radioMinimo_m) return anclar(corregido);
     }
 
-    control = escalarDesdeCentroide(control, Math.max(1.05, objetivo / radioMinimo(eje)));
+    const circuitoMasChicoQueElRadio =
+      radioMedioDesdeCentroide(trazo) < parametros.radioMinimo_m;
+    const pideMasRadioQueElPlan =
+      parametros.radioMinimo_m > PARAMETROS_POR_DEFECTO.radioMinimo_m;
+    if (!circuitoMasChicoQueElRadio && pideMasRadioQueElPlan) {
+      throw new ErrorPista(
+        "radio-imposible",
+        `El trazo no puede cumplir un radio mínimo de ${String(parametros.radioMinimo_m)} m sin deformar la pista: la pista no se puede cargar.`,
+      );
+    }
+    const factor = Math.max(1.05, objetivo / radioMinimo(eje));
+    control = escalarDesdeCentroide(control, factor);
   }
 
-  // Si ni agrandando entró (no debería pasar: agrandar multiplica el radio),
-  // se devuelve el último eje agrandado lo justo para cumplir el criterio.
-  const eje = remuestrear(muestrearCatmullRom(control, parametros.tensionCatmullRom, pasoDenso), paso);
-  return anclar(escalarDesdeCentroide(eje, objetivo / radioMinimo(eje)));
+  throw new ErrorPista(
+    "radio-imposible",
+    `El trazo no puede cumplir un radio mínimo de ${String(parametros.radioMinimo_m)} m: la pista no se puede cargar.`,
+  );
 }
 
 /**

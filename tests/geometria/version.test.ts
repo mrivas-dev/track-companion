@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { PARAMETROS_POR_DEFECTO, calcularVersionTrazado } from "../../src/geometria/index.js";
+import {
+  PARAMETROS_POR_DEFECTO,
+  calcularVersionTrazado,
+  constantesCorreccionCanonicas,
+} from "../../src/geometria/index.js";
 import type { ArchivoPista, Punto } from "../../src/geometria/index.js";
 
 /** Trazo cerrado de referencia, sin punto repetido al final. */
@@ -24,7 +28,7 @@ describe("calcularVersionTrazado", () => {
     const primera = calcularVersionTrazado(TRAZO, 12, PARAMETROS_POR_DEFECTO);
     const segunda = calcularVersionTrazado(TRAZO, 12, PARAMETROS_POR_DEFECTO);
 
-    expect(primera).toBe("v2-350e5d01");
+    expect(primera).toBe("v2-35a4487a");
     expect(segunda).toBe(primera);
   });
 
@@ -33,11 +37,11 @@ describe("calcularVersionTrazado", () => {
       indice === 3 ? [x, z + 0.5] : [x, z],
     );
 
-    expect(calcularVersionTrazado(movido, 12, PARAMETROS_POR_DEFECTO)).toBe("v2-5848cfe4");
+    expect(calcularVersionTrazado(movido, 12, PARAMETROS_POR_DEFECTO)).toBe("v2-4a9bf759");
   });
 
   it("cambia si cambia el ancho de la pista", () => {
-    expect(calcularVersionTrazado(TRAZO, 12.5, PARAMETROS_POR_DEFECTO)).toBe("v2-18ee7268");
+    expect(calcularVersionTrazado(TRAZO, 12.5, PARAMETROS_POR_DEFECTO)).toBe("v2-fbdc6125");
   });
 
   it("cambia si cambia la versión del algoritmo, sin tocar el trazo ni el archivo", () => {
@@ -46,7 +50,7 @@ describe("calcularVersionTrazado", () => {
       versionAlgoritmo: "3",
     });
 
-    expect(version).toBe("v3-fad62b02");
+    expect(version).toBe("v3-a44775f3");
   });
 
   it("cambia si cambia el paso de remuestreo", () => {
@@ -55,7 +59,7 @@ describe("calcularVersionTrazado", () => {
       pasoRemuestreo_m: 3,
     });
 
-    expect(version).toBe("v2-0e8239c2");
+    expect(version).toBe("v2-10ec6fb3");
   });
 
   it("cambia si cambia el radio mínimo", () => {
@@ -64,7 +68,7 @@ describe("calcularVersionTrazado", () => {
       radioMinimo_m: 12,
     });
 
-    expect(version).toBe("v2-96cb39ff");
+    expect(version).toBe("v2-286eb77c");
   });
 
   it("cambia si cambia la tensión del Catmull-Rom", () => {
@@ -73,7 +77,7 @@ describe("calcularVersionTrazado", () => {
       tensionCatmullRom: 0.6,
     });
 
-    expect(version).toBe("v2-2a1b5dfa");
+    expect(version).toBe("v2-1aaff93b");
   });
 
   it("no depende de la representación binaria del float: redondea a 6 decimales", () => {
@@ -115,7 +119,7 @@ describe("calcularVersionTrazado", () => {
     ];
 
     expect(calcularVersionTrazado(conCasiCeroNegativo, 12, PARAMETROS_POR_DEFECTO)).toBe(
-      "v2-350e5d01",
+      "v2-35a4487a",
     );
   });
 
@@ -124,7 +128,7 @@ describe("calcularVersionTrazado", () => {
     calcularVersionTrazado(TRAZO, 12, { ...PARAMETROS_POR_DEFECTO, versionAlgoritmo: "3" });
     calcularVersionTrazado([], 1, PARAMETROS_POR_DEFECTO);
 
-    expect(calcularVersionTrazado(TRAZO, 12, PARAMETROS_POR_DEFECTO)).toBe("v2-350e5d01");
+    expect(calcularVersionTrazado(TRAZO, 12, PARAMETROS_POR_DEFECTO)).toBe("v2-35a4487a");
   });
 
   it("no guarda estado entre cargas del módulo", async () => {
@@ -132,7 +136,7 @@ describe("calcularVersionTrazado", () => {
     const moduloNuevo = await import("../../src/geometria/index.js");
 
     expect(moduloNuevo.calcularVersionTrazado(TRAZO, 12, PARAMETROS_POR_DEFECTO)).toBe(
-      "v2-350e5d01",
+      "v2-35a4487a",
     );
   });
 
@@ -144,7 +148,7 @@ describe("calcularVersionTrazado", () => {
       versionAlgoritmo: "2",
     };
 
-    expect(calcularVersionTrazado(TRAZO, 12, desordenados)).toBe("v2-350e5d01");
+    expect(calcularVersionTrazado(TRAZO, 12, desordenados)).toBe("v2-35a4487a");
   });
 
   it("devuelve un string corto y legible: prefijo del algoritmo y 8 dígitos hex", () => {
@@ -159,7 +163,7 @@ describe("calcularVersionTrazado", () => {
 
     expect(
       calcularVersionTrazado(archivo.centerline, archivo.ancho_m, PARAMETROS_POR_DEFECTO),
-    ).toBe("v2-e3a47b45");
+    ).toBe("v2-7291d9f6");
   });
 
   it("ignora una versión escrita a mano en el archivo (FR-008)", () => {
@@ -172,7 +176,7 @@ describe("calcularVersionTrazado", () => {
         archivoConVersionEscrita.ancho_m,
         PARAMETROS_POR_DEFECTO,
       ),
-    ).toBe("v2-e3a47b45");
+    ).toBe("v2-7291d9f6");
   });
 
   /**
@@ -189,8 +193,17 @@ describe("calcularVersionTrazado", () => {
     // Algoritmo anterior (commit 0e2ab46), el que producía `v1-38d6c840`.
     "1": "89d8a0a03194cdaee772ed068a208ff025187b0b82afb75f7ddf4f54f82130c6",
     // Algoritmo vigente: pliegue por cruce y por retroceso, radio mínimo por relajación.
-    "2": "c843da6719f2b3dbc66ed6d8baba3490a041d5451d567d45c8fa2fd905287c9e",
+    "2": "4314761e5fa0c02cc47a0b6266228eec81993b6bd32a02d37b829291ac3271eb",
   };
+
+  it("entran las constantes internas de la corrección en el hash (ADR 0005)", () => {
+    const sinConstantes = calcularVersionTrazado(TRAZO, 12, {
+      ...PARAMETROS_POR_DEFECTO,
+      pasoRemuestreo_m: 2.000001,
+    });
+    expect(constantesCorreccionCanonicas()).toMatch(/PESO_RELAJADO:0\.5/);
+    expect(sinConstantes).not.toBe("v2-35a4487a");
+  });
 
   it("la versión vigente corresponde al código que la implementa (ADR 0005)", () => {
     const huella = huellaDeLaCorreccion();
@@ -212,7 +225,11 @@ describe("calcularVersionTrazado", () => {
       .replace(/\/\/.*$/gm, "");
     const imports = codigo.match(/^\s*(import|export)[^;]*?from\s+"[^"]+"/gm) ?? [];
 
-    expect(imports).toEqual(['import type { ParametrosCorreccion, Punto } from "./tipos.js"']);
+    expect(imports).toEqual([
+      'import { constantesCorreccionCanonicas } from "./correccion.js"',
+      'import type { ParametrosCorreccion, Punto } from "./tipos.js"',
+      'import { sinPuntoDeCierre } from "./trazo.js"',
+    ]);
     expect(codigo).not.toMatch(/\bcrypto\b/);
   });
 });

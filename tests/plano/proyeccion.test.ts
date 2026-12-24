@@ -37,7 +37,7 @@ function trazadoDe(eje: readonly Punto[], longitud_m: number): Trazado {
     meta: { s_m: 0, punto: eje[0] ?? [0, 0], rumbo: 0 },
     sectores: [],
     bordes: { izquierdo: eje, derecho: eje },
-    lineaOptima: eje,
+    lineaOptima: null,
     diagnostico: { radioMinimo_m: 0, plegado: false },
   };
 }

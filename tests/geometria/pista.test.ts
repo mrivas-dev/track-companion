@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   ErrorPista,
   PARAMETROS_POR_DEFECTO,
+  calcularVersionTrazado,
   construirTrazado,
   validarArchivoPista,
 } from "../../src/geometria/index.js";
@@ -237,11 +238,6 @@ describe("validarArchivoPista: normalización", () => {
     );
   });
 
-  it("activa es true salvo que el archivo diga explícitamente que no", () => {
-    expect(validarArchivoPista(archivoValido()).activa).toBe(true);
-    expect(validarArchivoPista({ ...archivoValido(), activa: true }).activa).toBe(true);
-    expect(validarArchivoPista({ ...archivoValido(), activa: false }).activa).toBe(false);
-  });
 
   it("no deja pasar una versión escrita a mano en el archivo (FR-008)", () => {
     const pista = validarArchivoPista({ ...archivoValido(), version_trazado: "v1-3f2a9c41" });
@@ -273,7 +269,7 @@ describe("construirTrazado: el trazado completo de data/pista-1.json", () => {
     expect(trazado.bordes.izquierdo).toHaveLength(trazado.eje.length);
     expect(trazado.bordes.derecho).toHaveLength(trazado.eje.length);
     expect(trazado.sectores).toHaveLength(3);
-    expect(trazado.lineaOptima).toEqual(trazado.eje);
+    expect(trazado.lineaOptima).toBeNull();
     expect(trazado.diagnostico).toBeDefined();
     expect(trazado.parametros).toEqual(PARAMETROS_POR_DEFECTO);
   });
@@ -318,7 +314,7 @@ describe("construirTrazado: el trazado completo de data/pista-1.json", () => {
   });
 
   it("trae la versión calculada con los parámetros por defecto", () => {
-    expect(trazado.version).toBe("v2-e3a47b45");
+    expect(trazado.version).toBe("v2-7291d9f6");
   });
 
   it("no marca el trazado de la pista 1 como plegado", () => {
@@ -388,12 +384,11 @@ describe("construirTrazado: determinismo (SC-001)", () => {
 describe("construirTrazado: línea óptima (FR-010, RF-32)", () => {
   const archivo = leerArchivoPista();
 
-  it("sin linea_optima en el archivo, la línea óptima es el eje del trazado", () => {
+  it("sin linea_optima en el archivo, no hay línea óptima que mostrar", () => {
     const { linea_optima: _ignorada, ...sinLinea } = archivo;
     const trazado = construirTrazado(sinLinea);
 
-    expect(trazado.lineaOptima).toEqual(trazado.eje);
-    expect(trazado.lineaOptima).toBe(trazado.eje);
+    expect(trazado.lineaOptima).toBeNull();
   });
 
   it("con linea_optima en el archivo, la usa tal cual, sin corregirla", () => {
@@ -421,7 +416,7 @@ describe("construirTrazado: la versión no se escribe a mano (FR-008)", () => {
     };
 
     expect(construirTrazado(conVersionEscrita).version).toBe(construirTrazado(archivo).version);
-    expect(construirTrazado(conVersionEscrita).version).toBe("v2-e3a47b45");
+    expect(construirTrazado(conVersionEscrita).version).toBe("v2-7291d9f6");
   });
 });
 
@@ -492,7 +487,47 @@ describe("construirTrazado: trazado plegado", () => {
   });
 });
 
+describe("construirTrazado: versión alineada con calcularVersionTrazado (FR-003, FR-007)", () => {
+  it("con el punto de cierre repetido, construir y calcular dan la misma versión", () => {
+    const archivo = leerArchivoPista();
+    const primero = archivo.centerline[0];
+    const conCierre = {
+      ...archivo,
+      centerline: [...archivo.centerline, primero] as ArchivoPista["centerline"],
+    };
+
+    const trazado = construirTrazado(conCierre);
+
+    expect(
+      calcularVersionTrazado(conCierre.centerline, conCierre.ancho_m, PARAMETROS_POR_DEFECTO),
+    ).toBe(trazado.version);
+  });
+});
+
 describe("construirTrazado: es la única puerta de entrada (FR-001, casos borde del spec)", () => {
+  it("ignora geometría corregida escrita en el archivo: solo corrige el trazo crudo", () => {
+    const archivo = leerArchivoPista();
+    const trazadoLimpio = construirTrazado(archivo);
+    const ejeFalso = [[999, 999]] as const;
+    const conGeometriaGuardada = {
+      ...archivo,
+      eje: ejeFalso,
+      trazado_corregido: ejeFalso,
+    } as ArchivoPista & { eje: typeof ejeFalso; trazado_corregido: typeof ejeFalso };
+
+    const trazado = construirTrazado(conGeometriaGuardada);
+
+    expect(trazado.eje).toEqual(trazadoLimpio.eje);
+    expect(trazado.version).toBe(trazadoLimpio.version);
+  });
+  it("rechaza un radio mínimo imposible sin deformar la pista (FR-002)", () => {
+    const archivo = leerArchivoPista();
+
+    expect(() =>
+      construirTrazado(archivo, { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 12 }),
+    ).toThrowError(expect.objectContaining({ name: "ErrorPista", codigo: "radio-imposible" }));
+  });
+
   it("rechaza un trazo de 5 puntos en vez de ofrecer un trazado jugable", () => {
     const archivo = { ...leerArchivoPista(), centerline: leerArchivoPista().centerline.slice(0, 5) };
 
@@ -538,8 +573,8 @@ describe("construirTrazado: cambiar el algoritmo cambia la versión en todas las
   };
 
   it.each([
-    ["data/pista-1.json", () => leerArchivoPista(), "v2-e3a47b45"],
-    ["un segundo trazo", () => OTRA_PISTA, "v2-a2f5a355"],
+    ["data/pista-1.json", () => leerArchivoPista(), "v2-7291d9f6"],
+    ["un segundo trazo", () => OTRA_PISTA, "v2-9dea5706"],
   ])("subir versionAlgoritmo cambia la versión de %s", (_caso, leer, versionVigente) => {
     const archivo = leer();
     const vigente = construirTrazado(archivo);
@@ -676,6 +711,7 @@ describe("el módulo de geometría corre en Node y en el navegador", () => {
       "marcas.ts",
       "pista.ts",
       "tipos.ts",
+      "trazo.ts",
       "version.ts",
     ]);
   });

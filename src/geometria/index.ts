@@ -8,7 +8,7 @@
  */
 
 export * from "./tipos.js";
-export { corregirTrazo } from "./correccion.js";
+export { constantesCorreccionCanonicas, corregirTrazo } from "./correccion.js";
 export { marcarMetaYSectores } from "./marcas.js";
 export { calcularVersionTrazado } from "./version.js";
 export { validarArchivoPista, construirTrazado } from "./pista.js";

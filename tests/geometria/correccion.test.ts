@@ -293,6 +293,14 @@ describe("corregirTrazo lleva el radio mínimo al valor pedido", () => {
     }
   });
 
+  it("rechaza un radio mínimo imposible sin deformar la pista entera (FR-002)", () => {
+    const parametros: ParametrosCorreccion = { ...PARAMETROS_POR_DEFECTO, radioMinimo_m: 12 };
+
+    expect(() => corregirTrazo(TRAZO_PISTA_1, ANCHO_PISTA_1, parametros)).toThrowError(
+      expect.objectContaining({ name: "ErrorPista", codigo: "radio-imposible" }),
+    );
+  });
+
   it("no toca un trazo cuyas curvas ya superan el radio mínimo", () => {
     // Un círculo de 50 m ya cumple: el eje tiene que quedar pegado al trazo.
     const trazo = circulo(50, 32);

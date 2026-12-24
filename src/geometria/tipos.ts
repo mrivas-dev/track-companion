@@ -24,9 +24,8 @@ export interface ArchivoPista {
   centerline: readonly Punto[];
   /** Posición de la meta en metros a lo largo del trazado desde el punto 0. */
   meta_m: number;
-  /** Referencia visual. Si falta, se usa el eje del trazado. */
+  /** Referencia visual opcional (FR-010). Si falta, no se muestra línea óptima. */
   linea_optima?: readonly Punto[];
-  activa?: boolean;
 }
 
 /** Pista validada, lista para corregir. */
@@ -38,7 +37,6 @@ export interface Pista {
   trazo: readonly Punto[];
   meta_m: number;
   linea_optima: readonly Punto[] | null;
-  activa: boolean;
 }
 
 /**
@@ -145,8 +143,8 @@ export interface Trazado {
     izquierdo: readonly Punto[];
     derecho: readonly Punto[];
   };
-  /** La línea óptima del archivo, o el eje si el archivo no la trae (RF-32). */
-  lineaOptima: readonly Punto[];
+  /** La línea óptima del archivo, o `null` si el archivo no la trae (FR-010). */
+  lineaOptima: readonly Punto[] | null;
   diagnostico: Diagnostico;
 }
 
@@ -155,7 +153,8 @@ export type CodigoErrorPista =
   | "pocos-puntos"
   | "ancho-invalido"
   | "meta-invalida"
-  | "trazado-plegado";
+  | "trazado-plegado"
+  | "radio-imposible";
 
 /** Error de carga de pista. El mensaje es para mostrar al usuario, en español. */
 export class ErrorPista extends Error {

@@ -1,4 +1,6 @@
+import { constantesCorreccionCanonicas } from "./correccion.js";
 import type { ParametrosCorreccion, Punto } from "./tipos.js";
+import { sinPuntoDeCierre } from "./trazo.js";
 
 /**
  * Versión de trazado: identificador calculado a partir del trazo, el ancho y la
@@ -18,7 +20,7 @@ export function calcularVersionTrazado(
   ancho_m: number,
   parametros: ParametrosCorreccion,
 ): string {
-  const hash = fnv1a32(entradaCanonica(trazo, ancho_m, parametros));
+  const hash = fnv1a32(entradaCanonica(sinPuntoDeCierre(trazo), ancho_m, parametros));
   return `v${parametros.versionAlgoritmo}-${hash.toString(16).padStart(8, "0")}`;
 }
 
@@ -50,6 +52,7 @@ function entradaCanonica(
   lineas.push(`pasoRemuestreo_m:${numeroCanonico(parametros.pasoRemuestreo_m)}`);
   lineas.push(`radioMinimo_m:${numeroCanonico(parametros.radioMinimo_m)}`);
   lineas.push(`tensionCatmullRom:${numeroCanonico(parametros.tensionCatmullRom)}`);
+  lineas.push(constantesCorreccionCanonicas());
 
   return lineas.join("\n");
 }

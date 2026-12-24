@@ -136,6 +136,7 @@ function dibujarMeta(ctx: CanvasRenderingContext2D, trazado: Trazado, vista: Vis
 
 /** La línea óptima, distinguible del eje por color y trazo. */
 function dibujarLineaOptima(ctx: CanvasRenderingContext2D, trazado: Trazado, vista: Vista): void {
+  if (trazado.lineaOptima === null) return;
   trazar(ctx, trazado.lineaOptima, vista, true);
   ctx.strokeStyle = COLORES.optima;
   ctx.lineWidth = 2.5;
@@ -195,14 +196,18 @@ export function dibujarPlano(
   const { anchoPx, altoPx, margenPx, mostrarLineaOptima } = opciones;
   ctx.clearRect(0, 0, anchoPx, altoPx);
 
-  const todos = [...trazado.bordes.izquierdo, ...trazado.bordes.derecho, ...trazado.lineaOptima];
+  const todos = [
+    ...trazado.bordes.izquierdo,
+    ...trazado.bordes.derecho,
+    ...(trazado.lineaOptima ?? []),
+  ];
   const vista = vistaQueEncaja(todos, anchoPx, altoPx, margenPx);
 
   dibujarAsfalto(ctx, trazado, vista);
   dibujarSectores(ctx, trazado, vista);
   dibujarBordeAsfalto(ctx, trazado, vista);
   dibujarEje(ctx, trazado, vista);
-  if (mostrarLineaOptima) dibujarLineaOptima(ctx, trazado, vista);
+  if (mostrarLineaOptima && trazado.lineaOptima !== null) dibujarLineaOptima(ctx, trazado, vista);
   dibujarMeta(ctx, trazado, vista);
   dibujarSentido(ctx, trazado, vista);
 

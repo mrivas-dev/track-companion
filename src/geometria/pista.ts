@@ -2,6 +2,7 @@ import { ErrorPista, PARAMETROS_POR_DEFECTO, PUNTOS_MINIMOS } from "./tipos.js";
 import type { ArchivoPista, ParametrosCorreccion, Pista, Punto, Trazado } from "./tipos.js";
 import { corregirTrazo } from "./correccion.js";
 import { marcarMetaYSectores } from "./marcas.js";
+import { sinPuntoDeCierre } from "./trazo.js";
 import { calcularVersionTrazado } from "./version.js";
 
 /** `true` si el valor es un objeto JSON con claves (ni `null` ni un arreglo). */
@@ -86,21 +87,7 @@ export function validarArchivoPista(datos: unknown): Pista {
     trazo: sinPuntoDeCierre(trazo),
     meta_m,
     linea_optima: lineaOptima,
-    activa: datos.activa !== false,
   };
-}
-
-/**
- * El archivo puede traer el primer punto repetido al final; la `Pista` no. Se
- * compara con igualdad exacta: es el mismo par de números del archivo.
- */
-function sinPuntoDeCierre(trazo: readonly Punto[]): Punto[] {
-  const primero = trazo[0];
-  const ultimo = trazo[trazo.length - 1];
-  if (trazo.length > 1 && primero !== undefined && ultimo !== undefined) {
-    if (primero[0] === ultimo[0] && primero[1] === ultimo[1]) return trazo.slice(0, -1);
-  }
-  return [...trazo];
 }
 
 /** La línea óptima es opcional; si viene, es una lista de puntos finitos. */
@@ -164,7 +151,7 @@ export function construirTrazado(
     meta,
     sectores,
     bordes: geometria.bordes,
-    lineaOptima: pista.linea_optima ?? geometria.eje,
+    lineaOptima: pista.linea_optima,
     diagnostico: geometria.diagnostico,
   };
 }

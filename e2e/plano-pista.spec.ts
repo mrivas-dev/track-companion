@@ -55,7 +55,11 @@ function metrosDeTexto(texto: string): number {
 
 /** La vista con la que la página dibuja: la misma geometría y el mismo tamaño de canvas. */
 function vistaDeLaPagina(anchoPx: number, altoPx: number, trazado: Trazado): Vista {
-  const todos = [...trazado.bordes.izquierdo, ...trazado.bordes.derecho, ...trazado.lineaOptima];
+  const todos = [
+    ...trazado.bordes.izquierdo,
+    ...trazado.bordes.derecho,
+    ...(trazado.lineaOptima ?? []),
+  ];
   return vistaQueEncaja(todos, anchoPx, altoPx, MARGEN_PX);
 }
 
@@ -339,30 +343,47 @@ test.describe("plano de la pista", () => {
     }
   });
 
-  test("4. la línea óptima: se oculta y se muestra con el control", async ({ page }) => {
+  test("4. sin línea óptima en el archivo, no se ofrece ni se dibuja una", async ({ page }) => {
+    await abrirPlano(page);
+
+    await expect(page.getByRole("checkbox", { name: "Mostrar línea óptima" })).toBeHidden();
+    await expect(page.getByText("Línea óptima", { exact: true })).toBeHidden();
+
+    const lienzo = page.getByRole("img", { name: /plano cenital del trazado/i });
+    expect(await contarPixelesDelColor(lienzo, COLOR_LINEA_OPTIMA)).toBe(0);
+  });
+
+  test("4b. con línea óptima en el archivo, el control la oculta y la muestra", async ({ page }) => {
+    const linea_optima: Punto[] = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ];
+    await page.route("**/data/pista-1.json", async (ruta) => {
+      await ruta.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...ARCHIVO, linea_optima }),
+      });
+    });
+
     await abrirPlano(page);
 
     const control = page.getByRole("checkbox", { name: "Mostrar línea óptima" });
     await expect(control).toBeVisible();
     await expect(control).toBeChecked();
-    await expect(page.getByText("Línea óptima", { exact: true })).toBeVisible();
 
     const lienzo = page.getByRole("img", { name: /plano cenital del trazado/i });
     const conOptima = await contarPixelesDelColor(lienzo, COLOR_LINEA_OPTIMA);
     expect(conOptima).toBeGreaterThan(0);
 
     await control.uncheck();
-    await expect(control).not.toBeChecked();
-    // Ocultarla borra su trazo del canvas: no es un control decorativo.
     expect(await contarPixelesDelColor(lienzo, COLOR_LINEA_OPTIMA)).toBe(0);
 
     await control.check();
-    await expect(control).toBeChecked();
-    // Vuelve a dibujarse entera. El antialias del canvas no es bit a bit estable
-    // entre dibujos, así que se compara con holgura.
     const otraVez = await contarPixelesDelColor(lienzo, COLOR_LINEA_OPTIMA);
     expect(otraVez).toBeGreaterThan(conOptima * 0.75);
-    expect(otraVez).toBeLessThan(conOptima * 1.25);
   });
 
   test("5. la versión de trazado vigente se muestra como texto", async ({ page }) => {

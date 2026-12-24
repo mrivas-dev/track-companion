@@ -75,6 +75,26 @@ function escribirDatosDelTrazado(trazado: Trazado): void {
   }
 }
 
+/** Muestra el control de línea óptima solo si el archivo trae una. */
+function configurarLineaOptima(trazado: Trazado): void {
+  const control = elemento<HTMLInputElement>("mostrar-linea-optima");
+  const etiqueta = control.closest("label");
+  const referencia = document.querySelector(".referencia .muestra-optima")?.closest(".referencia");
+
+  const hayLinea = trazado.lineaOptima !== null;
+  const visibilidad = hayLinea ? "" : "none";
+  control.hidden = !hayLinea;
+  if (etiqueta instanceof HTMLElement) {
+    etiqueta.hidden = !hayLinea;
+    etiqueta.style.display = visibilidad;
+  }
+  if (referencia instanceof HTMLElement) {
+    referencia.hidden = !hayLinea;
+    referencia.style.display = visibilidad;
+  }
+  if (!hayLinea) control.checked = false;
+}
+
 /** Dibuja el plano en el canvas, con el estado actual del control de línea óptima. */
 function dibujar(trazado: Trazado): void {
   const lienzo = elemento<HTMLCanvasElement>("lienzo");
@@ -109,9 +129,11 @@ async function iniciar(): Promise<void> {
     const trazado = construirTrazado(archivo);
 
     escribirDatosDelTrazado(trazado);
+    configurarLineaOptima(trazado);
     dibujar(trazado);
 
-    elemento<HTMLInputElement>("mostrar-linea-optima").addEventListener("change", () => {
+    const control = elemento<HTMLInputElement>("mostrar-linea-optima");
+    control.addEventListener("change", () => {
       dibujar(trazado);
     });
 
