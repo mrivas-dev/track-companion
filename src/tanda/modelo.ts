@@ -20,6 +20,8 @@ export interface EstadoCronometro {
   /** Inicios de cada sector [1,2,3] dentro de la vuelta cronometrada. */
   inicioSector_ms: readonly [number, number, number];
   sectorActual: 1 | 2 | 3;
+  /** Duración del último sector cerrado en la vuelta en curso (ms). */
+  ultimoSectorCerrado_ms: number | null;
   salidasVueltaActual: number;
   /** Vueltas ya cerradas en esta tanda. */
   vueltasCerradas: readonly VueltaCerrada[];

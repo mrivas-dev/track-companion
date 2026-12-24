@@ -51,13 +51,14 @@ export function reiniciarSimulacion(estado: EstadoSimulacion): EstadoSimulacion 
   const s0 = posicionSalida_m(estado.trazado, estado.params.posicion_salida_antes_meta_m);
   const punto = puntoEnS(estado.trazado, s0);
   const rumbo = rumboEnS(estado.trazado, s0);
+  const vueltas = estado.cronometro.vueltasCerradas;
   return {
     ...estado,
     moto: estadoMotoEn(punto, rumbo),
-    cronometro: reiniciarTanda(t),
+    cronometro: reiniciarTanda(estado.cronometro, t),
     salidas: estadoSalidasInicial(),
     s_m: s0,
-    ultimaVueltaCerrada: null,
+    ultimaVueltaCerrada: vueltas.at(-1) ?? null,
   };
 }
 
@@ -89,10 +90,6 @@ export function pasoSimulacion(
     estado.params.fin_salida_s,
   );
 
-  if (!enTrazadoDespues && moto.velocidad_ms > 0) {
-    moto = { ...moto, velocidad_ms: moto.velocidad_ms * 0.92 };
-  }
-
   const { s_m } = proyectarAlEje(estado.trazado, moto.posicion);
   const tiempo_ms = estado.tiempo_ms + dt * 1000;
 
@@ -108,8 +105,14 @@ export function pasoSimulacion(
     s_m,
     tiempo_ms,
     moto.posicion,
+    estado.params.penalizacion_salida_s,
   );
   cronometro = pasoCrono.estado;
+
+  if (pasoCrono.vueltaCerrada !== null || pasoCrono.terminoVueltaSalida) {
+    salidas = estadoSalidasInicial();
+    cronometro = { ...cronometro, salidasVueltaActual: 0 };
+  }
 
   return {
     ...estado,

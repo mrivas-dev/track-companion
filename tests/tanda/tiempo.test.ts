@@ -13,6 +13,10 @@ describe("tiempo corregido", () => {
     expect(tiempoCorregidoS(60, 0)).toBe(60);
   });
 
+  it("honra penalizacion_salida_s del config", () => {
+    expect(tiempoCorregidoS(10, 2, 2.5)).toBe(15);
+  });
+
   it("vuelta no limpia con una o más salidas", () => {
     expect(esLimpia(1)).toBe(false);
     expect(tiempoCorregidoS(60, 1)).toBe(62);

@@ -10,6 +10,7 @@ export function estadoCronometroInicial(tiempo_ms: number): EstadoCronometro {
     inicioVuelta_ms: t,
     inicioSector_ms: [t, t, t],
     sectorActual: 1,
+    ultimoSectorCerrado_ms: null,
     salidasVueltaActual: 0,
     vueltasCerradas: [],
     telemetriaVuelta: [],
@@ -32,6 +33,7 @@ function indiceSector(s_m: number, sectores: readonly Sector[], longitud_m: numb
 function cerrarVuelta(
   estado: EstadoCronometro,
   tiempo_ms: number,
+  penalizacion_salida_s: number,
 ): { estado: EstadoCronometro; vuelta: VueltaCerrada | null } {
   if (estado.fase !== "cronometrando") {
     return { estado, vuelta: null };
@@ -44,7 +46,8 @@ function cerrarVuelta(
     tiempo_ms - estado.inicioSector_ms[2],
   ];
   const salidas = estado.salidasVueltaActual;
-  const tiempoCorregido_ms = tiempoCorregidoS(tiempoVuelta_ms / 1000, salidas) * 1000;
+  const tiempoCorregido_ms =
+    tiempoCorregidoS(tiempoVuelta_ms / 1000, salidas, penalizacion_salida_s) * 1000;
 
   const vuelta: VueltaCerrada = {
     tiempoVuelta_ms,
@@ -60,6 +63,7 @@ function cerrarVuelta(
     inicioVuelta_ms: tiempo_ms,
     inicioSector_ms: [tiempo_ms, tiempo_ms, tiempo_ms],
     sectorActual: 1,
+    ultimoSectorCerrado_ms: null,
     salidasVueltaActual: 0,
     vueltasCerradas: [...estado.vueltasCerradas, vuelta],
     telemetriaVuelta: [],
@@ -86,13 +90,19 @@ export function avanzarCronometro(
   sDespues_m: number,
   tiempo_ms: number,
   punto: MuestraTelemetria,
+  penalizacion_salida_s: number,
   frecuenciaTelemetria_ms = 50,
 ): PasoCronometro {
   let actual = estado;
   let vueltaCerrada: VueltaCerrada | null = null;
   let terminoVueltaSalida = false;
 
-  const cruzo = cruzoMetaAdelante(sAntes_m, sDespues_m, trazado.meta.s_m);
+  const cruzo = cruzoMetaAdelante(
+    sAntes_m,
+    sDespues_m,
+    trazado.meta.s_m,
+    trazado.longitud_m,
+  );
 
   if (cruzo) {
     if (actual.fase === "vuelta-salida") {
@@ -107,7 +117,7 @@ export function avanzarCronometro(
       };
       terminoVueltaSalida = true;
     } else {
-      const cerrado = cerrarVuelta(actual, tiempo_ms);
+      const cerrado = cerrarVuelta(actual, tiempo_ms, penalizacion_salida_s);
       actual = cerrado.estado;
       vueltaCerrada = cerrado.vuelta;
     }
@@ -117,8 +127,15 @@ export function avanzarCronometro(
     const sectorNuevo = indiceSector(sDespues_m, trazado.sectores, trazado.longitud_m);
     if (sectorNuevo !== actual.sectorActual) {
       const inicios = [...actual.inicioSector_ms] as [number, number, number];
+      const inicioSectorAnterior = actual.inicioSector_ms[actual.sectorActual - 1] ?? tiempo_ms;
+      const ultimoSectorCerrado_ms = tiempo_ms - inicioSectorAnterior;
       inicios[sectorNuevo - 1] = tiempo_ms;
-      actual = { ...actual, sectorActual: sectorNuevo, inicioSector_ms: inicios };
+      actual = {
+        ...actual,
+        sectorActual: sectorNuevo,
+        inicioSector_ms: inicios,
+        ultimoSectorCerrado_ms,
+      };
     }
 
     if (
@@ -136,9 +153,12 @@ export function avanzarCronometro(
   return { estado: actual, vueltaCerrada, terminoVueltaSalida };
 }
 
-/** Reinicia la tanda: vuelta de salida, sin cerrar la vuelta incompleta. */
-export function reiniciarTanda(tiempo_ms: number): EstadoCronometro {
-  return estadoCronometroInicial(tiempo_ms);
+/**
+ * Reinicia la tanda: vuelta de salida, sin cerrar la vuelta incompleta.
+ * Las vueltas ya cerradas se conservan (spec 002 US4).
+ */
+export function reiniciarTanda(estado: EstadoCronometro, tiempo_ms: number): EstadoCronometro {
+  return { ...estadoCronometroInicial(tiempo_ms), vueltasCerradas: estado.vueltasCerradas };
 }
 
 export function faseLegible(fase: FaseTanda): string {

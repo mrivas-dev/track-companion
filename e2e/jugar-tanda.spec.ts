@@ -31,6 +31,19 @@ test.describe("jugar una tanda — visitante", () => {
     await expect(page.getByTestId("hud-tiempo-vuelta")).toHaveText("—");
   });
 
+  test("reinicio conserva el texto de la última vuelta cerrada", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/jugar.html?factor=30");
+    await expect(page.locator("body")).toHaveAttribute("data-estado", "listo");
+    await page.keyboard.down("w");
+    await expect(page.getByTestId("hud-ultima-vuelta")).not.toHaveText("—", { timeout: 90_000 });
+    const antes = await page.getByTestId("hud-ultima-vuelta").textContent();
+    await page.keyboard.up("w");
+    await page.getByTestId("reiniciar-tanda").click();
+    await expect(page.locator("#hud-fase")).toHaveText("Vuelta de salida");
+    await expect(page.getByTestId("hud-ultima-vuelta")).toHaveText(antes ?? "");
+  });
+
   test("puede cerrar una vuelta cronometrada sin cuenta", async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto("/jugar.html?factor=30");

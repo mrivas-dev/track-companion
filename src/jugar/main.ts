@@ -11,7 +11,7 @@ import { validarParametrosFisica } from "../fisica/index.js";
 import type { EntradaMoto, ParametrosFisica } from "../fisica/index.js";
 import { dibujarPlano, COLORES } from "../plano/dibujo.js";
 import { proyectar } from "../plano/proyeccion.js";
-import { esLimpia, faseLegible, tiempoCorregidoS } from "../tanda/index.js";
+import { esLimpia, faseLegible } from "../tanda/index.js";
 import { estaEnTrazado } from "../trazado/index.js";
 import { crearSimulacion, pasoSimulacion, reiniciarSimulacion } from "./simulacion.js";
 import type { EstadoSimulacion } from "./simulacion.js";
@@ -60,7 +60,11 @@ function actualizarHud(sim: EstadoSimulacion): void {
     const transcurrido = sim.tiempo_ms - cronometro.inicioVuelta_ms;
     elemento("hud-tiempo-vuelta").textContent = formatearTiempo(transcurrido);
     const sec = cronometro.sectorActual;
-    elemento("hud-sector").textContent = `Sector ${sec}`;
+    const ultimo = cronometro.ultimoSectorCerrado_ms;
+    elemento("hud-sector").textContent =
+      ultimo !== null
+        ? `Sector ${sec} (último: ${formatearTiempo(ultimo)})`
+        : `Sector ${sec}`;
   } else {
     elemento("hud-tiempo-vuelta").textContent = "—";
     elemento("hud-sector").textContent = "—";
@@ -212,8 +216,3 @@ main().catch((error: unknown) => {
   mostrarAviso(mensaje);
   document.body.dataset["estado"] = "error";
 });
-
-/** Seam de prueba: expone tiempo corregido para e2e sin tautología en el cliente. */
-export function tiempoCorregidoDePrueba(tiempoVuelta_s: number, salidas: number): number {
-  return tiempoCorregidoS(tiempoVuelta_s, salidas);
-}

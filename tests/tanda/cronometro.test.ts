@@ -15,7 +15,7 @@ describe("cronómetro de tanda", () => {
     const meta = trazado.meta.s_m;
     let estado = estadoCronometroInicial(0);
 
-    const paso1 = avanzarCronometro(estado, trazado, meta - 5, meta + 1, 1000, [0, 0]);
+    const paso1 = avanzarCronometro(estado, trazado, meta - 5, meta + 1, 1000, [0, 0], 2);
     expect(paso1.terminoVueltaSalida).toBe(true);
     expect(paso1.vueltaCerrada).toBeNull();
     expect(paso1.estado.fase).toBe("cronometrando");
@@ -29,6 +29,7 @@ describe("cronómetro de tanda", () => {
       meta + 2,
       90000,
       [1, 1],
+      2,
     );
     expect(paso2.vueltaCerrada).not.toBeNull();
     expect(paso2.vueltaCerrada?.tiempoVuelta_ms).toBe(89000);

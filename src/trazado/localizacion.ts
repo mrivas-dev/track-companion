@@ -108,10 +108,11 @@ export function cruzoMetaAdelante(
   sAntes_m: number,
   sDespues_m: number,
   meta_m: number,
+  _longitud_m: number,
 ): boolean {
+  if (sDespues_m === sAntes_m) return false;
   if (sDespues_m >= sAntes_m) {
     return sAntes_m < meta_m && sDespues_m >= meta_m;
   }
-  // Paso el punto 0 del circuito
   return sAntes_m < meta_m || sDespues_m >= meta_m;
 }
