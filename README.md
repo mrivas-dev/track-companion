@@ -7,7 +7,8 @@ Juego web 3D de track days de motociclismo, embebido en la página de inscripci�
 En construcción. Implementado hasta ahora:
 
 - **Geometría de la pista** (`src/geometria/`): corrección del **trazo** al **trazado**, meta y tres **sectores** en metros, y **versión de trazado** calculada. Módulo TypeScript puro, determinista y compartido entre juego y servidor ([ADR 0003](docs/adr/0003-trazado-corregido-al-cargar.md), [ADR 0005](docs/adr/0005-version-de-trazado-calculada.md)).
-- **Plano de la pista** (`npm run dev`): vista cenital que dibuja el trazado, la meta, los sectores y la línea óptima, y muestra la versión de trazado vigente.
+- **Plano de la pista** (`/`): vista cenital que dibuja el trazado, la meta, los sectores y la línea óptima, y muestra la versión de trazado vigente.
+- **Jugar una tanda** (`/jugar.html`, spec 002): loop jugable en vista cenital — vuelta de salida, cronómetro meta a meta, sectores, salidas de pista (+2 s), HUD y reinicio. Modo **visitante** sin sesión.
 
 ## Comandos
 
@@ -16,7 +17,7 @@ npm install
 npm run dev        # plano de la pista en http://localhost:5173
 npm test           # tests del módulo de geometría (Vitest)
 npm run typecheck  # tsc --noEmit
-npm run e2e        # Playwright sobre el plano de la pista
+npm run e2e        # Playwright (plano + jugar)
 ```
 
 ## Datos de la pista

@@ -1,0 +1,14 @@
+{
+  "vel_max_kmh": 140,
+  "aceleracion_ms2": 6,
+  "frenado_ms2": 12,
+  "desaceleracion_rodar_ms2": 1,
+  "aceleracion_lateral_max_ms2": 12,
+  "giro_max_grados_s": 90,
+  "penalizacion_fuera_pista": 0.5,
+  "margen_salida_m": 1,
+  "penalizacion_salida_s": 2,
+  "rampa_giro_s": 0.3,
+  "fin_salida_s": 0.5,
+  "posicion_salida_antes_meta_m": 150
+}

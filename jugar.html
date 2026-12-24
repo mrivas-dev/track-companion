@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Practicar — Track Companion</title>
+    <link rel="stylesheet" href="/src/jugar/jugar.css" />
+  </head>
+  <body>
+    <header class="encabezado">
+      <div>
+        <h1 id="titulo-pista">Practicar en pista</h1>
+        <p class="subtitulo">
+          Modo <strong id="rol-piloto" data-testid="rol-visitante">visitante</strong>: podés correr una
+          <strong>tanda</strong> completa sin iniciar sesión.
+        </p>
+      </div>
+    </header>
+
+    <main class="juego">
+      <figure class="lienzo">
+        <canvas
+          id="lienzo"
+          width="1100"
+          height="760"
+          role="img"
+          aria-label="Vista cenital del trazado con la moto en pista"
+        ></canvas>
+      </figure>
+
+      <aside class="panel" aria-labelledby="titulo-hud">
+        <h2 id="titulo-hud">Tanda en curso</h2>
+
+        <dl class="hud" data-testid="hud-tanda">
+          <div>
+            <dt>Fase</dt>
+            <dd><span id="hud-fase">—</span></dd>
+          </div>
+          <div>
+            <dt>Tiempo de vuelta</dt>
+            <dd><span id="hud-tiempo-vuelta" data-testid="hud-tiempo-vuelta">—</span></dd>
+          </div>
+          <div>
+            <dt>Último sector</dt>
+            <dd><span id="hud-sector">—</span></dd>
+          </div>
+          <div>
+            <dt>Salidas (vuelta actual)</dt>
+            <dd><span id="hud-salidas" data-testid="hud-salidas">0</span></dd>
+          </div>
+          <div>
+            <dt>Vuelta</dt>
+            <dd><span id="hud-limpia" data-testid="hud-limpia">—</span></dd>
+          </div>
+          <div>
+            <dt>Última vuelta cerrada</dt>
+            <dd><span id="hud-ultima-vuelta" data-testid="hud-ultima-vuelta">—</span></dd>
+          </div>
+        </dl>
+
+        <p class="controles" id="ayuda-controles">
+          <strong>Teclado:</strong> W acelera, S frena, A/D giran. <kbd>R</kbd> reinicia la tanda.
+        </p>
+
+        <button type="button" id="reiniciar-tanda" data-testid="reiniciar-tanda">
+          Reiniciar tanda
+        </button>
+      </aside>
+    </main>
+
+    <p id="aviso-carga" class="aviso-carga" role="alert" hidden></p>
+
+    <script type="module" src="/src/jugar/main.ts"></script>
+  </body>
+</html>
