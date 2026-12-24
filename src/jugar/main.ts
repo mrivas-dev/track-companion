@@ -76,11 +76,15 @@ function actualizarHud(sim: EstadoSimulacion): void {
   hudLimpia.textContent = cronometro.fase === "vuelta-salida" ? "—" : limpia ? "Limpia" : "No limpia";
   hudLimpia.className = limpia ? "hud-limpia" : "hud-no-limpia";
 
+  elemento("hud-vueltas-cerradas").textContent = String(cronometro.vueltasCerradas.length);
+
   const ultima = sim.ultimaVueltaCerrada ?? cronometro.vueltasCerradas.at(-1);
   if (ultima) {
     const corr = formatearTiempo(ultima.tiempoCorregido_ms);
     const raw = formatearTiempo(ultima.tiempoVuelta_ms);
     elemento("hud-ultima-vuelta").textContent = `${corr} corregido (${raw}, ${ultima.salidas} salidas)`;
+  } else if (cronometro.vueltasCerradas.length === 0) {
+    elemento("hud-ultima-vuelta").textContent = "—";
   }
 }
 
