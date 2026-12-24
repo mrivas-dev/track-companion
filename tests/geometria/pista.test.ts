@@ -641,7 +641,20 @@ describe("el módulo de geometría es el único que corrige (FR-004)", () => {
     // Se exige que estén los conocidos, no una lista exacta: agregar un archivo
     // nuevo a `src/` no tiene que romper este test, pero vaciar la carpeta sí.
     expect(fueraDelModulo.map(({ archivo }) => archivo).sort()).toEqual(
-      expect.arrayContaining(["plano/dibujo.ts", "plano/main.ts", "plano/proyeccion.ts"]),
+      expect.arrayContaining([
+        "plano/dibujo.ts",
+        "plano/main.ts",
+        "plano/proyeccion.ts",
+        "servidor/almacen.ts",
+        "servidor/arranque-cli.ts",
+        "servidor/arranque.ts",
+        "servidor/http.ts",
+        "vuelta/tipos.ts",
+        "vuelta/validar.ts",
+        "telemetria/sintetica.ts",
+        "api/cliente.ts",
+        "vueltas/main.ts",
+      ]),
     );
   });
 
@@ -649,7 +662,7 @@ describe("el módulo de geometría es el único que corrige (FR-004)", () => {
     // Importar `tipos.js` desde afuera es el primer paso de una copia divergente:
     // el consumidor se ata a las piezas internas en vez de al contrato (FR-004).
     const infractores = fueraDelModulo
-      .filter(({ codigo }) => /from\s+"[^"]*tipos\.js"/.test(codigo))
+      .filter(({ codigo }) => /from\s+"[^"]*geometria\/tipos\.js"/.test(codigo))
       .map(({ archivo }) => archivo);
 
     expect(infractores).toEqual([]);
@@ -710,6 +723,7 @@ describe("el módulo de geometría corre en Node y en el navegador", () => {
       "index.ts",
       "marcas.ts",
       "pista.ts",
+      "salidas.ts",
       "tipos.ts",
       "trazo.ts",
       "version.ts",

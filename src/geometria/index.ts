@@ -12,3 +12,11 @@ export { constantesCorreccionCanonicas, corregirTrazo } from "./correccion.js";
 export { marcarMetaYSectores } from "./marcas.js";
 export { calcularVersionTrazado } from "./version.js";
 export { validarArchivoPista, construirTrazado } from "./pista.js";
+export {
+  PARAMETROS_CONTEO_SALIDAS,
+  TELEMETRIA_HZ,
+  contarSalidasDesdeTelemetria,
+  distanciaLateralAlEje,
+  estaFueraDelTrazado,
+} from "./salidas.js";
+export type { MuestraTelemetria, ParametrosConteoSalidas } from "./salidas.js";
