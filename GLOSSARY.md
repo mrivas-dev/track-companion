@@ -24,7 +24,8 @@ _Avoid_: Circuito, track
 
 **Trazo**:
 Los puntos de la línea central de una pista tal como se marcaron a mano. Es el dato de origen, no la geometría que se juega.
-_Avoid_: Centerline, trazado (para los puntos crudos)
+En el JSON del archivo (PRD, sección 8.2) el campo se llama `centerline` por compatibilidad con ese formato; en código y documentación del dominio es **trazo**.
+_Avoid_: Centerline (como nombre de dominio; el campo JSON es la excepción documentada), trazado (para los puntos crudos)
 
 **Trazado**:
 La geometría jugable de una pista: la línea central ya corregida a partir del trazo, más el ancho. Es sobre lo que se corre y se cronometra.
