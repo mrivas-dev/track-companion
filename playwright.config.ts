@@ -18,9 +18,13 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `npm run dev -- --port ${PUERTO} --strictPort`,
+    command: `node scripts/dev-stack.mjs`,
     url: BASE_URL,
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 120_000,
+    env: {
+      VITE_PORT: String(PUERTO),
+      PORT: "3001",
+    },
   },
 });
